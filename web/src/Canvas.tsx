@@ -206,6 +206,7 @@ export function Canvas({ fitKey, source, baseSource, head, feedback, focusNode, 
       {composer && (
         <Composer
           key={composer.nodeId}
+          storeKey={`flow-unsent:${fitKey}:${composer.nodeId}`}
           label={composer.label}
           style={{
             left: clamp(t.x + (composer.box.x + composer.box.w / 2) * t.k - 170, 12, (vp.current?.clientWidth ?? 800) - 352),
@@ -241,8 +242,24 @@ export function Canvas({ fitKey, source, baseSource, head, feedback, focusNode, 
   );
 }
 
-function Composer({ label, style, onCancel, onSubmit }: { label: string; style: React.CSSProperties; onCancel: () => void; onSubmit: (t: string) => Promise<void> }) {
-  const [text, setText] = useState("");
+// Unsent text is kept per diagram and node, so closing the composer (clicking away, Escape,
+// switching diagrams, reloading) never loses a half-written comment. Cleared once added.
+const loadUnsent = (k: string) => {
+  try {
+    return localStorage.getItem(k) ?? "";
+  } catch {
+    return "";
+  }
+};
+const saveUnsent = (k: string, v: string) => {
+  try {
+    v.trim() ? localStorage.setItem(k, v) : localStorage.removeItem(k);
+  } catch {}
+};
+
+function Composer({ storeKey, label, style, onCancel, onSubmit }: { storeKey: string; label: string; style: React.CSSProperties; onCancel: () => void; onSubmit: (t: string) => Promise<void> }) {
+  const [text, setTextState] = useState(() => loadUnsent(storeKey));
+  const setText = (v: string) => (setTextState(v), saveUnsent(storeKey, v));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const send = async () => {
@@ -251,6 +268,7 @@ function Composer({ label, style, onCancel, onSubmit }: { label: string; style: 
     setErr(null);
     try {
       await onSubmit(text.trim());
+      saveUnsent(storeKey, "");
     } catch (e: any) {
       setErr(e.message);
       setBusy(false);
