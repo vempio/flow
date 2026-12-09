@@ -165,6 +165,15 @@ export function itemsOf(source: string): Map<string, BoxItem> {
   return m;
 }
 
+/** Process steps delivered by tasks: "%% step <nodeId>: task 2, 4" or "%% step <nodeId>: tasks 1, 2 (changed)".
+ *  The viewer colours the step by those tasks' progress; the kind of change defaults to new. */
+export function stepsOf(source: string): Map<string, { tasks: number[]; change: "new" | "changed" | "removed" }> {
+  const m = new Map<string, { tasks: number[]; change: "new" | "changed" | "removed" }>();
+  for (const x of source.matchAll(/^\s*%%\s*step\s+([\w-]+)\s*:\s*tasks?\s+([\d,\s]+?)\s*(?:\((new|changed|removed)\))?\s*$/gm))
+    m.set(x[1], { tasks: x[2].split(",").map((n) => Number(n.trim())).filter(Boolean), change: (x[3] as "new" | "changed" | "removed") ?? "new" });
+  return m;
+}
+
 // Node ids look like "flow-m3-flowchart-app-0"; the Mermaid node id is "app".
 export const nodeIdOf = (g: Element) =>
   g.getAttribute("data-id") ??

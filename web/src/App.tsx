@@ -4,7 +4,7 @@ import { ago, api } from "./api";
 import { Canvas, type BoxStyle, type Changes } from "./Canvas";
 import { Editor } from "./Editor";
 import { Icon } from "./icons";
-import { exportSvg, itemsOf, svgToPng, type BoxItem } from "./render";
+import { exportSvg, itemsOf, stepsOf, svgToPng, type BoxItem } from "./render";
 import type { Criterion, Diagram, DiagramSummary, Feedback, ItemStatus, Revision, SpecStatus } from "./types";
 
 const idFromHash = () => location.hash.match(/^#\/d\/([a-z0-9-]+)/)?.[1] ?? null;
@@ -22,6 +22,7 @@ export function App() {
   // What is lit up on the canvas: one task's items, or one criterion's items.
   const [lit, setLit] = useState<{ kind: "task" | "criterion"; key: string } | null>(null);
   const [highlight, setHighlight] = useState(() => localStorage.getItem("flow.highlight") !== "off");
+  const [around, setAround] = useState(() => localStorage.getItem("flow.around") === "on");
   const [focusFid, setFocusFid] = useState<string | null>(null);
   // Both sidebars collapse to give the diagram the full width; the choice survives reloads.
   const [railOpen, setRailOpen] = useState(() => localStorage.getItem("flow.rail") !== "closed");
@@ -112,7 +113,46 @@ export function App() {
   // Editing the latest keeps one draft even as new revisions arrive (the editor flags the conflict).
   const draftKey = `${d?.id}:${viewN === null ? "latest" : `r${viewN}`}`;
   const focusNode = d?.feedback.find((f) => f.id === focusFid)?.nodeId ?? null;
+  // Code the spec's commits changed but no task names: added to a structure diagram automatically,
+  // so the picture never looks complete when it isn't.
+  const unplannedNodes = useMemo(() => {
+    const m = new Map<string, string>();
+    if (!rev || !status?.unplanned.code?.length || !/^\s*(flowchart|graph)\b/.test(rev.source) || !itemsOf(rev.source).size) return m;
+    status.unplanned.code.forEach((f, i) => m.set(`unplanned_${i}`, f));
+    return m;
+  }, [rev, status]);
+  // Unchanged code that imports, or is imported by, the change: shown only when switched on.
+  const aroundNodes = useMemo(() => {
+    const m = new Map<string, { file: string; uses: string[]; used_by: string[] }>();
+    if (!around || !unplannedNodes.size && !(rev && itemsOf(rev.source).size)) return m;
+    (status?.neighbours?.shown ?? []).forEach((n, i) => m.set(`around_${i}`, n));
+    return m;
+  }, [around, rev, status, unplannedNodes]);
+  const shownSource = useMemo(() => {
+    if (!rev || (!unplannedNodes.size && !aroundNodes.size)) return rev?.source ?? "";
+    const box = (id: string, f: string) => `    ${id}["${f.split("/").pop()}<br/>${f.replace(/"/g, "'")}"]`;
+    let src = rev.source;
+    if (unplannedNodes.size)
+      src += `\n  subgraph Unplanned["Built, but no task names it"]\n    direction LR\n${[...unplannedNodes].map(([id, f]) => box(id, f)).join("\n")}\n  end\n`;
+    if (aroundNodes.size) {
+      src += `\n  subgraph Around["Unchanged code that uses or is used by the change (hover for which)"]\n    direction LR\n${[...aroundNodes].map(([id, n]) => box(id, n.file)).join("\n")}\n  end\n`;
+    }
+    return src;
+  }, [rev, status, unplannedNodes, aroundNodes]);
   const nodeItems = useMemo(() => (rev ? itemsOf(rev.source) : new Map<string, BoxItem>()), [rev]);
+  const nodeSteps = useMemo(() => (rev ? stepsOf(rev.source) : new Map<string, { tasks: number[]; change: ItemStatus["change"] }>()), [rev]);
+  // A process step's state comes from the tasks that deliver it.
+  const stepState = useCallback(
+    (node: string): { change: ItemStatus["change"]; state: ItemStatus["state"]; tasks: { n: number; done: boolean; title: string }[] } | null => {
+      const st = nodeSteps.get(node);
+      if (!st || !status) return null;
+      const tasks = status.tasks.filter((t) => st.tasks.includes(t.n));
+      if (!tasks.length) return null;
+      const done = tasks.filter((t) => t.done).length;
+      return { change: st.change, state: done === tasks.length ? "built" : done ? "partial" : "planned", tasks };
+    },
+    [nodeSteps, status],
+  );
   // A box's view of its item: only the tasks working on the part of the file the box shows.
   const boxItem = useCallback(
     (nodeId: string): ItemStatus | null => {
@@ -136,9 +176,10 @@ export function App() {
             ? (boxItem(node)?.tasks ?? []).some((t) => String(t.n) === lit.key)
             : (status.criteria.find((c) => c.id === lit.key)?.items ?? []).includes(b.key),
         )
-        .map(([node]) => node),
+        .map(([node]) => node)
+        .concat(lit.kind === "task" ? [...nodeSteps].filter(([, st]) => st.tasks.includes(Number(lit.key))).map(([node]) => node) : []),
     );
-  }, [lit, status, nodeItems, boxItem]);
+  }, [lit, status, nodeItems, boxItem, nodeSteps]);
   const boxStyles = useMemo(() => {
     if (!status) return null;
     const m = new Map<string, BoxStyle>();
@@ -146,8 +187,14 @@ export function App() {
       const it = boxItem(node);
       if (it) m.set(node, styleFor(it.change, it.state));
     }
+    for (const node of nodeSteps.keys()) {
+      const st = stepState(node);
+      if (st) m.set(node, styleFor(st.change, st.state));
+    }
+    for (const node of unplannedNodes.keys()) m.set(node, UNPLANNED_STYLE);
+    for (const node of aroundNodes.keys()) m.set(node, AROUND_STYLE);
     return m;
-  }, [status, nodeItems, boxItem]);
+  }, [status, nodeItems, boxItem, nodeSteps, stepState, unplannedNodes, aroundNodes]);
   // Legend entries for the colours the status actually puts on this diagram.
   const statusLegend = useMemo(() => {
     const seen = new Map<string, LegendItem>();
@@ -157,14 +204,51 @@ export function App() {
       const st = styleFor(it.change, it.state);
       seen.set(`${it.change}-${it.state}`, { name: `${it.change}-${it.state}`, label: `${CHANGE_LABEL[it.change]}, ${PROGRESS[it.state].label}`, fill: st.fill, stroke: st.stroke, dashed: !!st.dash });
     }
+    for (const node of nodeSteps.keys()) {
+      const it = stepState(node);
+      if (!it) continue;
+      const st = styleFor(it.change, it.state);
+      seen.set(`${it.change}-${it.state}`, { name: `${it.change}-${it.state}`, label: `${CHANGE_LABEL[it.change]}, ${PROGRESS[it.state].label}`, fill: st.fill, stroke: st.stroke, dashed: !!st.dash });
+    }
+    if (aroundNodes.size) seen.set("around", { name: "around", label: "Unchanged, uses or is used by the change", fill: AROUND_STYLE.fill, stroke: AROUND_STYLE.stroke, dashed: true });
+    if (unplannedNodes.size) seen.set("unplanned", { name: "unplanned", label: "Built, but no task names it", fill: UNPLANNED_STYLE.fill, stroke: UNPLANNED_STYLE.stroke, dashed: false });
     return [...seen.values()];
-  }, [nodeItems, boxItem]);
+  }, [nodeItems, boxItem, nodeSteps, stepState, unplannedNodes, aroundNodes]);
   const infoFor = useCallback(
     (nodeId: string) => {
+      const unplanned = unplannedNodes.get(nodeId);
+      if (unplanned)
+        return (
+          <div className="item-info">
+            <div className="item-head"><code>{unplanned}</code><span className="state state-partial">no task names it</span></div>
+            <p className="item-plan">Changed by commits that name this spec, but none of its tasks lists it, so the plan doesn't account for it.</p>
+            <ul className="item-tasks">{(status?.unplanned.files[unplanned] ?? []).map((c) => <li key={c}>{c}</li>)}</ul>
+          </div>
+        );
+      const near = aroundNodes.get(nodeId);
+      if (near)
+        return (
+          <div className="item-info">
+            <div className="item-head"><code>{near.file}</code><span className="state">unchanged</span></div>
+            {!!near.uses.length && <p className="item-plan">Imports {near.uses.map((f) => f.split("/").pop()).join(", ")}.</p>}
+            {!!near.used_by.length && <p className="item-plan">Imported by {near.used_by.map((f) => f.split("/").pop()).join(", ")}.</p>}
+          </div>
+        );
+      const step = stepState(nodeId);
+      if (step)
+        return (
+          <div className="item-info">
+            <ul className="item-tasks">
+              {step.tasks.map((t) => (
+                <li key={t.n} className={t.done ? "is-done" : ""}><strong>Task {t.n}{t.done ? ", done" : ", open"}:</strong> {t.title}</li>
+              ))}
+            </ul>
+          </div>
+        );
       const item = boxItem(nodeId);
       return item ? <ItemInfo item={item} criteria={status!.criteria.filter((c) => c.items.includes(item.key))} /> : null;
     },
-    [boxItem, status],
+    [boxItem, status, stepState, unplannedNodes, aroundNodes],
   );
 
   const step = useCallback(
@@ -292,7 +376,7 @@ export function App() {
             {tab === "diagram" && (
               <Canvas
                 fitKey={d.id}
-                source={rev.source}
+                source={shownSource}
                 baseSource={highlight && prev ? prev.source : null}
                 feedback={d.feedback}
                 focusNode={focusNode}
@@ -305,6 +389,13 @@ export function App() {
                 head={(c) => (
                   <FigureHead title={d.title} rev={rev} prev={prev} changes={c} highlight={highlight} onToggle={toggleHighlight} note={rev.note} statusLegend={status ? statusLegend : null}>
                     {status && <TaskChips status={status} lit={lit} onLight={setLit} />}
+                    {!!status?.neighbours?.shown.length && !!nodeItems.size && (
+                      <label className="switch switch-row">
+                        <input type="checkbox" checked={around} onChange={() => setAround((a) => (localStorage.setItem("flow.around", a ? "off" : "on"), !a))} />
+                        <span className="switch-track" aria-hidden="true" />
+                        Show unchanged code around the change ({status.neighbours.shown.length} most connected of {status.neighbours.total})
+                      </label>
+                    )}
                   </FigureHead>
                 )}
               />
@@ -485,6 +576,9 @@ export function styleFor(change: ItemStatus["change"], state: ItemStatus["state"
   return { fill: p.filled ? fill : "#0f0f11", stroke, dash: p.dash, width: p.width };
 }
 
+const AROUND_STYLE: BoxStyle = { fill: "#1a1a1d", stroke: "#55555c", dash: "3 3", width: 1 };
+const UNPLANNED_STYLE: BoxStyle = { fill: "#0f2e38", stroke: "#4fc3d9", dash: null, width: 2 };
+
 const STATE_LABEL: Record<string, string> = { built: "built", unconfirmed: "done, not confirmed by tests", partial: "partly built", planned: "planned", passing: "passing", failing: "failing", possible: "only guessed tests", untested: "no linked test" };
 
 /** What the spec says and the code shows about one item, for the hover card and the comment box. */
@@ -558,6 +652,7 @@ function CriteriaPanel({ status, lit, onLight }: { status: SpecStatus; lit: { ki
                 <span className={`state state-${c.state}`}>{STATE_LABEL[c.state]}</span>
               </button>
               <p className="crit-text">{c.text}</p>
+              {!!c.tasks?.length && <p className="crit-tag">Delivered by {c.tasks.map((t) => `task ${t.n} (${t.done ? "done" : "open"})`).join(", ")}</p>}
               {c.tests.length > 0 && (
                 <ul className="crit-tests">
                   {c.tests.map((t) => (

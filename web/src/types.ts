@@ -25,7 +25,7 @@ export type ItemStatus = {
   flags: string[];
 };
 export type TestStatus = { file: string; name: string; tag: string; match: number; confident: boolean; status: string };
-export type Criterion = { id: string; text: string; state: "passing" | "failing" | "possible" | "untested"; tests: TestStatus[]; items: string[]; why?: Record<string, string[]> };
+export type Criterion = { id: string; text: string; state: "passing" | "failing" | "possible" | "untested"; tests: TestStatus[]; items: string[]; why?: Record<string, string[]>; tasks?: { n: number; done: boolean }[] };
 export type SpecStatus = {
   version: number;
   commit: string;
@@ -35,5 +35,6 @@ export type SpecStatus = {
   tasks: { n: number; title: string; done: boolean; items: string[] }[];
   items: Record<string, ItemStatus>;
   criteria: Criterion[];
-  unplanned: { checked: boolean; commits: number; files: Record<string, string[]>; note: string };
+  neighbours?: { shown: { file: string; uses: string[]; used_by: string[] }[]; total: number };
+  unplanned: { checked: boolean; commits: number; files: Record<string, string[]>; code?: string[]; note: string };
 };
