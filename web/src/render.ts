@@ -120,6 +120,27 @@ export function splitLabels(root: ParentNode) {
   });
 }
 
+/**
+ * Sequence diagrams have no g.node elements, so nothing in them could be commented on. Mark the top
+ * participant boxes and notes as nodes (Mermaid already gives them a data-id), and group each message's
+ * label with its line into a node, so participants, notes and messages all take comments.
+ */
+export function tagSequence(root: Element) {
+  const svg = root.querySelector("svg");
+  if (svg?.getAttribute("aria-roledescription") !== "sequence") return;
+  root.querySelectorAll('g[data-et="participant"], g[data-et="note"]').forEach((g) => g.classList.add("node"));
+  root.querySelectorAll('line[data-et="message"]').forEach((line) => {
+    let text = line.previousElementSibling;
+    while (text && !(text.tagName === "text" && text.classList.contains("messageText"))) text = text.previousElementSibling;
+    const g = (root.ownerDocument ?? document).createElementNS("http://www.w3.org/2000/svg", "g");
+    g.classList.add("node", "seq-message");
+    g.setAttribute("data-id", `message-${line.getAttribute("data-id")}`);
+    line.replaceWith(g);
+    if (text) g.appendChild(text);
+    g.appendChild(line);
+  });
+}
+
 // Node ids look like "flow-m3-flowchart-app-0"; the Mermaid node id is "app".
 export const nodeIdOf = (g: Element) =>
   g.getAttribute("data-id") ??
@@ -147,7 +168,9 @@ export function inventory(root: ParentNode): Inventory {
 export async function inventoryOf(source: string): Promise<Inventory> {
   const svg = await renderSvg(source);
   // HTML parsing: Mermaid's foreignObject labels contain <br>, which is invalid XML.
-  return inventory(new DOMParser().parseFromString(svg, "text/html"));
+  const doc = new DOMParser().parseFromString(svg, "text/html");
+  tagSequence(doc.body); // same node ids as the live view, so sequence diagrams diff correctly
+  return inventory(doc);
 }
 
 /** Marks nodes and edges that are new (or relabelled) compared to `base`. Returns counts. */

@@ -152,6 +152,8 @@ code { font-family: var(--mono); }
 .svg-host svg { display: block; overflow: visible; }
 .svg-host g.node { cursor: pointer; transition: opacity 0.25s var(--ease); outline: none; }
 .svg-host g.node:hover rect, .svg-host g.node:hover polygon, .svg-host g.node:hover path, .svg-host g.node:hover circle { stroke: #55555e; }
+.svg-host g.seq-message:hover text { fill: var(--text) !important; }
+.svg-host g.seq-message:hover line { stroke: #8a8a94 !important; }
 .svg-host g.node:focus-visible rect, .svg-host g.node:focus-visible polygon { stroke: var(--blue); stroke-width: 2px; }
 .svg-host .edgePaths, .svg-host .edgeLabels { transition: opacity 0.25s var(--ease); }
 .svg-host.is-focusing g.node:not(.is-focus), .svg-host.is-focusing .edgePaths, .svg-host.is-focusing .edgeLabels { opacity: 0.28; }
