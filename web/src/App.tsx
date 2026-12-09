@@ -388,6 +388,14 @@ function Legend({ items, highlightNote }: { items: LegendItem[]; highlightNote: 
   );
 }
 
+/** The diagram's own description, from Mermaid's accDescr (single line, or a { ... } block). */
+export function aboutOf(source: string): string | null {
+  const block = /^\s*accDescr\s*\{([\s\S]*?)\}/m.exec(source);
+  if (block) return block[1].split("\n").map((l) => l.trim()).join("\n").trim() || null;
+  const line = /^\s*accDescr\s*:\s*(.+)$/m.exec(source);
+  return line ? line[1].trim() : null;
+}
+
 function FigureHead({ title, rev, prev, changes, highlight, onToggle, note }: { title: string; rev: Revision; prev: Revision | null; changes: Changes; highlight: boolean; onToggle: () => void; note?: string }) {
   const parts: string[] = [];
   if (changes) {
@@ -402,9 +410,15 @@ function FigureHead({ title, rev, prev, changes, highlight, onToggle, note }: { 
       : changes && !parts.length
         ? `No new parts since r${prev.n}; layout or styling only.`
         : `Highlighted parts are new since r${prev.n}${parts.length ? ` (${parts.join(", ")})` : ""}.`;
+  const about = aboutOf(rev.source);
   return (
     <>
       <h2>{title}</h2>
+      {about && (
+        <div className="about">
+          {about.split(/\n\s*\n/).map((para, i) => <p key={i}>{para.replace(/\n/g, " ")}</p>)}
+        </div>
+      )}
       <p>
         {note && <><span className="figure-note">{note}</span><span className="sep" aria-hidden="true">·</span></>}
         {caption}
