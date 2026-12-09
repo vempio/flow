@@ -325,6 +325,57 @@ function Rail({ list, current, conn }: { list: DiagramSummary[] | null; current:
   );
 }
 
+type LegendItem = { name: string; label: string; fill?: string; stroke?: string; dashed: boolean };
+const LEGEND_LABELS: Record<string, string> = { new: "New", changed: "Changed", removed: "Removed", decision: "Decision", existing: "Existing" };
+
+/** Legend from the diagram's own classDefs: every class that is used, with its fill and border.
+ *  A "%% legend <class>: <text>" line in the source overrides the default label; "%% legend <colour>: <text>"
+ *  adds a swatch for a colour used without a classDef. */
+export function legendOf(source: string): LegendItem[] {
+  const defs = new Map<string, Record<string, string>>();
+  const used = new Set<string>();
+  const labels = new Map<string, string>();
+  const swatches: LegendItem[] = []; // "%% legend <css colour>: <text>", for colours outside classDefs (sequence-diagram rect blocks)
+  for (const line of source.split("\n").map((l) => l.trim())) {
+    let m;
+    if ((m = /^%%\s*legend\s+(#[0-9a-fA-F]{3,8}|rgba?\([^)]*\))\s*:\s*(.+)$/.exec(line)))
+      swatches.push({ name: m[1], label: m[2].trim(), fill: m[1], stroke: m[1], dashed: false });
+    else if ((m = /^%%\s*legend\s+([\w-]+)\s*:\s*(.+)$/.exec(line))) labels.set(m[1], m[2].trim());
+    else if ((m = /^classDef\s+([\w-]+(?:\s*,\s*[\w-]+)*)\s+(.+?);?$/.exec(line))) {
+      const props = Object.fromEntries(m[2].split(",").map((kv) => kv.split(":").map((x) => x.trim())).filter((kv) => kv.length === 2));
+      m[1].split(",").forEach((n) => defs.set(n.trim(), props));
+    } else if ((m = /^class\s+\S+\s+([\w-]+);?$/.exec(line))) used.add(m[1]);
+  }
+  for (const m of source.matchAll(/:::([\w-]+)/g)) used.add(m[1]);
+  return [...swatches, ...[...defs].filter(([n]) => used.has(n) && n !== "default").map(([name, p]) => ({
+    name,
+    label: labels.get(name) ?? LEGEND_LABELS[name] ?? name,
+    fill: p.fill,
+    stroke: p.stroke,
+    dashed: !!p["stroke-dasharray"],
+  }))];
+}
+
+function Legend({ items, highlightNote }: { items: LegendItem[]; highlightNote: string | null }) {
+  if (!items.length && !highlightNote) return null;
+  return (
+    <ul className="legend" aria-label="Legend">
+      {items.map((i) => (
+        <li key={i.name}>
+          <span className="swatch" style={{ background: i.fill, borderColor: i.stroke, borderStyle: i.dashed ? "dashed" : "solid" }} />
+          {i.label}
+        </li>
+      ))}
+      {highlightNote && (
+        <li>
+          <span className="swatch swatch-flow" />
+          {highlightNote}
+        </li>
+      )}
+    </ul>
+  );
+}
+
 function FigureHead({ title, rev, prev, changes, highlight, onToggle, note }: { title: string; rev: Revision; prev: Revision | null; changes: Changes; highlight: boolean; onToggle: () => void; note?: string }) {
   const parts: string[] = [];
   if (changes) {
@@ -346,6 +397,7 @@ function FigureHead({ title, rev, prev, changes, highlight, onToggle, note }: { 
         {note && <><span className="figure-note">{note}</span><span className="sep" aria-hidden="true">·</span></>}
         {caption}
       </p>
+      <Legend items={legendOf(rev.source)} highlightNote={prev && highlight && parts.length ? `Blue outline: changed since r${prev.n}` : null} />
       {prev && (
         <label className="switch">
           <input type="checkbox" checked={highlight} onChange={onToggle} />

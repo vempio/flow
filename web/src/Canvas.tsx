@@ -59,7 +59,9 @@ export function Canvas({ fitKey, source, baseSource, head, feedback, focusNode, 
     const v = vp.current;
     if (!el || !v) return;
     const { width: w, height: h } = el.viewBox.baseVal;
-    const top = 104, bottom = 72, side = 56;
+    // Leave room for the title, caption and legend, however many lines they take.
+    const head = v.querySelector<HTMLElement>(".figure-head");
+    const top = head ? head.offsetTop + head.offsetHeight + 24 : 104, bottom = 72, side = 56;
     const k = clamp(Math.min((v.clientWidth - side * 2) / w, (v.clientHeight - top - bottom) / h), 0.2, 1);
     setT({ k, x: (v.clientWidth - w * k) / 2, y: top + (v.clientHeight - top - bottom - h * k) / 2 });
   }, []);
