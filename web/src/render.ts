@@ -6,6 +6,7 @@ const C = {
   border: "#34343A",
   text: "#EDEDEF",
   muted: "#9A9AA2",
+  sub: "#C4C4CC", // subtitles carry real content, so they need more contrast than chrome
   line: "#5C5C64",
   blue: "#4C7DFF",
   blueBg: "#111A33",
@@ -16,7 +17,7 @@ const themeCSS = `
   .node rect, .node polygon, .node circle, .node ellipse, .node path { stroke-width: 1px; }
   .node rect { rx: 10px; ry: 10px; }
   .node .label, .nodeLabel { font-weight: 600; color: ${C.text}; line-height: 1.4; }
-  .nodeLabel .sub { display: block; font-weight: 400; font-size: 12px; color: ${C.muted}; margin-top: 2px; }
+  .nodeLabel .sub { display: block; font-weight: 400; font-size: 13px; line-height: 1.45; color: ${C.sub}; margin-top: 4px; text-align: left; }
   rect.actor { rx: 10px; ry: 10px; stroke-width: 1px; }
   text.actor > tspan { font-weight: 600; }
   .cluster rect { rx: 14px; ry: 14px; stroke-dasharray: 3 3; }
@@ -76,7 +77,7 @@ mermaid.initialize({
     activationBorderColor: C.border,
     sequenceNumberColor: C.bg,
   },
-  flowchart: { curve: "linear", padding: 10, nodeSpacing: 40, rankSpacing: 56, htmlLabels: true, useMaxWidth: false },
+  flowchart: { curve: "linear", padding: 12, wrappingWidth: 280, nodeSpacing: 40, rankSpacing: 56, htmlLabels: true, useMaxWidth: false },
   sequence: { useMaxWidth: false, actorMargin: 64, boxMargin: 12, messageFontWeight: 400 },
   er: { useMaxWidth: false },
   state: { useMaxWidth: false },
