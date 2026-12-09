@@ -132,7 +132,10 @@ export function Canvas({ fitKey, source, baseSource, head, feedback, focusNode, 
       } else setT({ k, x: x - e.deltaX, y: y - e.deltaY });
     };
     v.addEventListener("wheel", onWheel, { passive: false });
-    return () => v.removeEventListener("wheel", onWheel);
+    // Collapsing a sidebar or resizing the window changes the canvas size: refit unless the user has moved the view.
+    const ro = new ResizeObserver(() => !moved.current && fit());
+    ro.observe(v);
+    return () => (v.removeEventListener("wheel", onWheel), ro.disconnect());
   }, []);
 
   const zoomBy = (f: number) => {

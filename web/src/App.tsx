@@ -19,6 +19,11 @@ export function App() {
   const [side, setSide] = useState<"feedback" | "history">("feedback");
   const [highlight, setHighlight] = useState(() => localStorage.getItem("flow.highlight") !== "off");
   const [focusFid, setFocusFid] = useState<string | null>(null);
+  // Both sidebars collapse to give the diagram the full width; the choice survives reloads.
+  const [railOpen, setRailOpen] = useState(() => localStorage.getItem("flow.rail") !== "closed");
+  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("flow.panel") !== "closed");
+  const toggleRail = () => setRailOpen((o) => (localStorage.setItem("flow.rail", o ? "closed" : "open"), !o));
+  const togglePanel = () => setPanelOpen((o) => (localStorage.setItem("flow.panel", o ? "closed" : "open"), !o));
   const [conn, setConn] = useState<"live" | "down">("live");
   const [missing, setMissing] = useState(false);
   // Unsaved edits per diagram and starting revision; survive tab switches and live updates.
@@ -176,7 +181,7 @@ export function App() {
   };
 
   return (
-    <div className={`app${d && rev ? "" : " no-panel"}`}>
+    <div className={`app${d && rev ? "" : " no-panel"}${railOpen ? "" : " rail-closed"}${panelOpen ? "" : " panel-closed"}`}>
       <Rail list={list} current={id} conn={conn} />
 
       <main className="main">
@@ -190,6 +195,9 @@ export function App() {
           <>
             <header className="bar">
               <div className="bar-title">
+                <button className="icon-btn side-toggle" onClick={toggleRail} aria-pressed={railOpen} title={railOpen ? "Hide diagram list" : "Show diagram list"}>
+                  <span aria-hidden="true">{railOpen ? "\u2039" : "\u203A"}</span>
+                </button>
                 <h1>{d.title}</h1>
                 {viewN !== null ? (
                   <span className="chip chip-old">
@@ -213,6 +221,10 @@ export function App() {
                   <Icon.copy /> Copy Markdown
                 </button>
                 <ExportMenu onPick={exportAs} disabled={tab !== "diagram"} />
+                <button className="icon-btn side-toggle" onClick={togglePanel} aria-pressed={panelOpen} title={panelOpen ? "Hide feedback panel" : "Show feedback panel"}>
+                  <span aria-hidden="true">{panelOpen ? "\u203A" : "\u2039"}</span>
+                  {!panelOpen && d.feedback.some((f) => f.status !== "resolved") && <span className="dot" aria-label="feedback waiting" />}
+                </button>
               </div>
             </header>
 
@@ -223,7 +235,7 @@ export function App() {
                 baseSource={highlight && prev ? prev.source : null}
                 feedback={d.feedback}
                 focusNode={focusNode}
-                onFocusPin={(fid) => (setSide("feedback"), setFocusFid((f) => (f === fid ? null : fid)))}
+                onFocusPin={(fid) => (setSide("feedback"), setPanelOpen(true), setFocusFid((f) => (f === fid ? null : fid)))}
                 onComment={(nodeId, label, text) => comment(nodeId, label, text)}
                 onSvg={onSvg}
                 head={(c) => <FigureHead title={d.title} rev={rev} prev={prev} changes={c} highlight={highlight} onToggle={toggleHighlight} note={rev.note} />}

@@ -53,8 +53,13 @@ kbd {
 code { font-family: var(--mono); }
 
 /* Shell */
-.app { display: grid; grid-template-columns: 248px minmax(0, 1fr) 344px; height: 100%; }
-.app.no-panel { grid-template-columns: 248px minmax(0, 1fr); }
+.app { --rail-w: 248px; --panel-w: 344px; display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--panel-w); height: 100%; }
+.app.no-panel { grid-template-columns: var(--rail-w) minmax(0, 1fr); }
+.app.rail-closed { --rail-w: 0px; }
+.app.panel-closed { --panel-w: 0px; }
+.app.rail-closed .rail, .app.panel-closed .panel { visibility: hidden; overflow: hidden; }
+.side-toggle { flex-shrink: 0; position: relative; font-size: 18px; line-height: 1; }
+.side-toggle .dot { position: absolute; top: 3px; right: 3px; }
 .app.no-panel .main { border-right: 0; }
 .main { display: flex; flex-direction: column; min-width: 0; border-left: 1px solid var(--line); border-right: 1px solid var(--line); position: relative; }
 
@@ -290,7 +295,9 @@ textarea::placeholder { color: var(--text-3); }
 code.inline { font-size: 12.5px; color: var(--text); background: var(--raised); padding: 1px 5px; border-radius: 4px; }
 
 @media (max-width: 1180px) {
-  .app { grid-template-columns: 208px minmax(0, 1fr) 300px; }
+  .app { --rail-w: 208px; --panel-w: 300px; }
+  .app.rail-closed { --rail-w: 0px; }
+  .app.panel-closed { --panel-w: 0px; }
   .bar-meta { display: none; }
 }
 @media (max-width: 900px) {
