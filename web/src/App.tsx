@@ -582,6 +582,21 @@ function CriteriaPanel({ status, lit, onLight }: { status: SpecStatus; lit: { ki
   );
 }
 
+/** The diagram's description, folded to its first paragraph by default so the diagram keeps the screen. */
+function About({ text }: { text: string }) {
+  const [open, setOpen] = useState(() => localStorage.getItem("flow.about") === "open");
+  const paras = text.split(/\n\s*\n/).map((p) => p.replace(/\n/g, " "));
+  const toggle = () => setOpen((o) => (localStorage.setItem("flow.about", o ? "folded" : "open"), !o));
+  return (
+    <div className="about">
+      {(open ? paras : paras.slice(0, 1)).map((para, i) => <p key={i}>{para}</p>)}
+      {paras.length > 1 && (
+        <button className="about-toggle" onClick={toggle}>{open ? "Show less" : `Show more (${paras.length - 1} more paragraph${paras.length > 2 ? "s" : ""})`}</button>
+      )}
+    </div>
+  );
+}
+
 function FigureHead({ title, rev, prev, changes, highlight, onToggle, note, statusLegend, children }: { title: string; rev: Revision; prev: Revision | null; changes: Changes; highlight: boolean; onToggle: () => void; note?: string; statusLegend?: LegendItem[] | null; children?: React.ReactNode }) {
   const parts: string[] = [];
   if (changes) {
@@ -600,11 +615,7 @@ function FigureHead({ title, rev, prev, changes, highlight, onToggle, note, stat
   return (
     <>
       <h2>{title}</h2>
-      {about && (
-        <div className="about">
-          {about.split(/\n\s*\n/).map((para, i) => <p key={i}>{para.replace(/\n/g, " ")}</p>)}
-        </div>
-      )}
+      {about && <About text={about} />}
       <p>
         {note && <><span className="figure-note">{note}</span><span className="sep" aria-hidden="true">·</span></>}
         {caption}
