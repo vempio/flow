@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { diffLines } from "diff";
 import { ago, api } from "./api";
-import { Canvas, type Changes } from "./Canvas";
+import { Canvas, type BoxStyle, type Changes } from "./Canvas";
 import { Editor } from "./Editor";
 import { Icon } from "./icons";
-import { exportSvg, svgToPng } from "./render";
-import type { Diagram, DiagramSummary, Feedback, Revision } from "./types";
+import { exportSvg, itemsOf, svgToPng, type BoxItem } from "./render";
+import type { Criterion, Diagram, DiagramSummary, Feedback, ItemStatus, Revision, SpecStatus } from "./types";
 
 const idFromHash = () => location.hash.match(/^#\/d\/([a-z0-9-]+)/)?.[1] ?? null;
 type Tab = "diagram" | "source" | "changes";
@@ -16,7 +16,11 @@ export function App() {
   const [d, setD] = useState<Diagram | null>(null);
   const [viewN, setViewN] = useState<number | null>(null); // null = follow latest
   const [tab, setTab] = useState<Tab>("diagram");
-  const [side, setSide] = useState<"feedback" | "history">("feedback");
+  const [side, setSide] = useState<"feedback" | "history" | "criteria">("feedback");
+  // Spec status for the current diagram (items, tasks, criteria), if a status file exists for it.
+  const [status, setStatus] = useState<SpecStatus | null>(null);
+  // What is lit up on the canvas: one task's items, or one criterion's items.
+  const [lit, setLit] = useState<{ kind: "task" | "criterion"; key: string } | null>(null);
   const [highlight, setHighlight] = useState(() => localStorage.getItem("flow.highlight") !== "off");
   const [focusFid, setFocusFid] = useState<string | null>(null);
   // Both sidebars collapse to give the diagram the full width; the choice survives reloads.
@@ -83,7 +87,9 @@ export function App() {
     setViewN(null);
     setFocusFid(null);
     setTab("diagram");
-    if (id) loadDiagram(id);
+    setStatus(null);
+    setLit(null);
+    if (id) (loadDiagram(id), api.status(id).then((st) => id === idRef.current && setStatus(st)));
   }, [id, loadDiagram]);
 
   useEffect(() => {
@@ -92,6 +98,7 @@ export function App() {
     es.onerror = () => setConn("down");
     es.onmessage = (e) => {
       const msg = JSON.parse(e.data);
+      if (msg.type === "status" && msg.id === idRef.current) return void api.status(msg.id).then(setStatus);
       if (msg.type !== "changed") return;
       loadList();
       if (msg.id === idRef.current) loadDiagram(msg.id, true);
@@ -105,6 +112,60 @@ export function App() {
   // Editing the latest keeps one draft even as new revisions arrive (the editor flags the conflict).
   const draftKey = `${d?.id}:${viewN === null ? "latest" : `r${viewN}`}`;
   const focusNode = d?.feedback.find((f) => f.id === focusFid)?.nodeId ?? null;
+  const nodeItems = useMemo(() => (rev ? itemsOf(rev.source) : new Map<string, BoxItem>()), [rev]);
+  // A box's view of its item: only the tasks working on the part of the file the box shows.
+  const boxItem = useCallback(
+    (nodeId: string): ItemStatus | null => {
+      const b = nodeItems.get(nodeId);
+      const item = b && status?.items[b.key];
+      if (!item) return null;
+      const change = b!.change ?? item.change;
+      if (!b!.tasks) return { ...item, change };
+      const tasks = item.tasks.filter((t) => b!.tasks!.includes(t.n));
+      const done = tasks.some((t) => t.done), open = tasks.some((t) => !t.done);
+      return { ...item, change, tasks, state: done && open ? "partial" : done ? "built" : "planned" };
+    },
+    [nodeItems, status],
+  );
+  const litNodes = useMemo(() => {
+    if (!lit || !status) return null;
+    return new Set(
+      [...nodeItems]
+        .filter(([node, b]) =>
+          lit.kind === "task"
+            ? (boxItem(node)?.tasks ?? []).some((t) => String(t.n) === lit.key)
+            : (status.criteria.find((c) => c.id === lit.key)?.items ?? []).includes(b.key),
+        )
+        .map(([node]) => node),
+    );
+  }, [lit, status, nodeItems, boxItem]);
+  const boxStyles = useMemo(() => {
+    if (!status) return null;
+    const m = new Map<string, BoxStyle>();
+    for (const node of nodeItems.keys()) {
+      const it = boxItem(node);
+      if (it) m.set(node, styleFor(it.change, it.state));
+    }
+    return m;
+  }, [status, nodeItems, boxItem]);
+  // Legend entries for the colours the status actually puts on this diagram.
+  const statusLegend = useMemo(() => {
+    const seen = new Map<string, LegendItem>();
+    for (const node of nodeItems.keys()) {
+      const it = boxItem(node);
+      if (!it) continue;
+      const st = styleFor(it.change, it.state);
+      seen.set(`${it.change}-${it.state}`, { name: `${it.change}-${it.state}`, label: `${CHANGE_LABEL[it.change]}, ${PROGRESS[it.state].label}`, fill: st.fill, stroke: st.stroke, dashed: !!st.dash });
+    }
+    return [...seen.values()];
+  }, [nodeItems, boxItem]);
+  const infoFor = useCallback(
+    (nodeId: string) => {
+      const item = boxItem(nodeId);
+      return item ? <ItemInfo item={item} criteria={status!.criteria.filter((c) => c.items.includes(item.key))} /> : null;
+    },
+    [boxItem, status],
+  );
 
   const step = useCallback(
     (dir: -1 | 1) => {
@@ -235,10 +296,17 @@ export function App() {
                 baseSource={highlight && prev ? prev.source : null}
                 feedback={d.feedback}
                 focusNode={focusNode}
+                lit={litNodes}
+                boxStyles={boxStyles}
+                infoFor={status ? infoFor : undefined}
                 onFocusPin={(fid) => (setSide("feedback"), setPanelOpen(true), setFocusFid((f) => (f === fid ? null : fid)))}
                 onComment={(nodeId, label, text) => comment(nodeId, label, text)}
                 onSvg={onSvg}
-                head={(c) => <FigureHead title={d.title} rev={rev} prev={prev} changes={c} highlight={highlight} onToggle={toggleHighlight} note={rev.note} />}
+                head={(c) => (
+                  <FigureHead title={d.title} rev={rev} prev={prev} changes={c} highlight={highlight} onToggle={toggleHighlight} note={rev.note} statusLegend={status ? statusLegend : null}>
+                    {status && <TaskChips status={status} lit={lit} onLight={setLit} />}
+                  </FigureHead>
+                )}
               />
             )}
             {tab === "source" && (
@@ -271,8 +339,15 @@ export function App() {
             <button role="tab" aria-selected={side === "history"} onClick={() => setSide("history")}>
               History <span className="count count-quiet">{d.revisions.length}</span>
             </button>
+            {status && (
+              <button role="tab" aria-selected={side === "criteria"} onClick={() => setSide("criteria")}>
+                Criteria <span className="count count-quiet">{status.criteria.filter((c) => c.state === "passing").length}/{status.criteria.length}</span>
+              </button>
+            )}
           </div>
-          {side === "feedback" ? (
+          {side === "criteria" && status ? (
+            <CriteriaPanel status={status} lit={lit} onLight={setLit} />
+          ) : side === "feedback" ? (
             <FeedbackPanel
               items={d.feedback}
               focusFid={focusFid}
@@ -396,7 +471,118 @@ export function aboutOf(source: string): string | null {
   return line ? line[1].trim() : null;
 }
 
-function FigureHead({ title, rev, prev, changes, highlight, onToggle, note }: { title: string; rev: Revision; prev: Revision | null; changes: Changes; highlight: boolean; onToggle: () => void; note?: string }) {
+// Box colours from the spec status: hue is the kind of change, fill and border are progress.
+const HUE = { new: ["#143d1f", "#5cd67a"], changed: ["#4a3a0c", "#f0c040"], removed: ["#3d1414", "#e05555"] } as const;
+const CHANGE_LABEL = { new: "New", changed: "Changed", removed: "Removed" } as const;
+const PROGRESS = {
+  built: { label: "built", filled: true, dash: null, width: 2 },
+  unconfirmed: { label: "done by the task list, not confirmed by tests", filled: true, dash: "2 3", width: 2.5 },
+  partial: { label: "partly built", filled: true, dash: "6 4", width: 3 },
+  planned: { label: "planned", filled: false, dash: "6 4", width: 2 },
+} as const;
+export function styleFor(change: ItemStatus["change"], state: ItemStatus["state"]): BoxStyle {
+  const [fill, stroke] = HUE[change], p = PROGRESS[state];
+  return { fill: p.filled ? fill : "#0f0f11", stroke, dash: p.dash, width: p.width };
+}
+
+const STATE_LABEL: Record<string, string> = { built: "built", unconfirmed: "done, not confirmed by tests", partial: "partly built", planned: "planned", passing: "passing", failing: "failing", possible: "only guessed tests", untested: "no linked test" };
+
+/** What the spec says and the code shows about one item, for the hover card and the comment box. */
+function ItemInfo({ item, criteria }: { item: ItemStatus; criteria: Criterion[] }) {
+  return (
+    <div className="item-info">
+      <div className="item-head">
+        <code>{item.files[0] ?? item.key}</code>
+        <span className={`state state-${item.state}`}>{STATE_LABEL[item.state]}</span>
+      </div>
+      {item.plan && <p className="item-plan">{item.plan}</p>}
+      <ul className="item-tasks">
+        {item.tasks.map((t, i) => (
+          <li key={i} className={t.done ? "is-done" : ""}>
+            <strong>Task {t.n}{t.done ? ", done" : ", open"}:</strong> {t.says}
+          </li>
+        ))}
+      </ul>
+      {item.outside_repo && <p className="item-note">Outside the repository: its existence isn't checked.</p>}
+      {item.flags.map((f) => <p key={f} className="item-flag">{f}</p>)}
+      {criteria.length > 0 && (
+        <>
+          <p className="item-crit-head">Acceptance criteria that concern it</p>
+          <ul className="item-crits">
+            {[...criteria]
+              .sort((a, b) => Number(!(a.why?.[item.key] ?? []).some((w) => w.startsWith("named"))) - Number(!(b.why?.[item.key] ?? []).some((w) => w.startsWith("named"))))
+              .map((c) => (
+                <li key={c.id}>
+                  <span className={`state state-${c.state}`}>{STATE_LABEL[c.state]}</span> {c.text}
+                  {c.why?.[item.key] && <span className="crit-why">{c.why[item.key].join("; ")}</span>}
+                </li>
+              ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+function TaskChips({ status, lit, onLight }: { status: SpecStatus; lit: { kind: string; key: string } | null; onLight: (l: { kind: "task"; key: string } | null) => void }) {
+  return (
+    <div className="task-chips">
+      <span className="task-chips-label">
+        Status of {status.spec} at commit {status.commit}, {ago(status.generated)}; tests {status.tests}. Show what a task delivers:
+      </span>
+      {status.tasks.map((t) => {
+        const on = lit?.kind === "task" && lit.key === String(t.n);
+        return (
+          <button key={t.n} className={`chip-task${on ? " is-on" : ""}${t.done ? " is-done" : ""}`} onClick={() => onLight(on ? null : { kind: "task", key: String(t.n) })} title={t.title}>
+            Task {t.n} {t.done ? "done" : "open"}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function CriteriaPanel({ status, lit, onLight }: { status: SpecStatus; lit: { kind: string; key: string } | null; onLight: (l: { kind: "criterion"; key: string } | null) => void }) {
+  return (
+    <div className="criteria">
+      <p className="criteria-note">
+        Acceptance criteria from <code>{status.spec}</code>, each with the tests whose tag matches it and their result from the last run ({ago(status.generated)}).
+        A test counts only when the match is clear; close calls are listed as possible. Click a criterion to light up its parts.
+      </p>
+      <ol>
+        {status.criteria.map((c) => {
+          const on = lit?.kind === "criterion" && lit.key === c.id;
+          return (
+            <li key={c.id} className={on ? "is-on" : ""}>
+              <button className="crit-head" onClick={() => onLight(on ? null : { kind: "criterion", key: c.id })}>
+                <span className={`state state-${c.state}`}>{STATE_LABEL[c.state]}</span>
+              </button>
+              <p className="crit-text">{c.text}</p>
+              {c.tests.length > 0 && (
+                <ul className="crit-tests">
+                  {c.tests.map((t) => (
+                    <li key={t.file + t.name} className={t.confident ? "" : "is-possible"}>
+                      <span className={`state state-${t.status}`}>{t.status}</span> <code>{t.name}</code>
+                      <span className="crit-tag">tag: {t.tag} (match {Math.round(t.match * 100)}%{t.confident ? "" : ", possible"})</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <p className="criteria-note">Unplanned changes: {status.unplanned.checked ? `${Object.keys(status.unplanned.files).length} files changed by this spec's commits that no task names.` : status.unplanned.note}</p>
+      {status.unplanned.checked && (
+        <ul className="crit-tests">
+          {Object.entries(status.unplanned.files).map(([f, commits]) => <li key={f}><code>{f}</code> <span className="crit-tag">{commits[0]}</span></li>)}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function FigureHead({ title, rev, prev, changes, highlight, onToggle, note, statusLegend, children }: { title: string; rev: Revision; prev: Revision | null; changes: Changes; highlight: boolean; onToggle: () => void; note?: string; statusLegend?: LegendItem[] | null; children?: React.ReactNode }) {
   const parts: string[] = [];
   if (changes) {
     if (changes.added) parts.push(`${changes.added} node${changes.added > 1 ? "s" : ""}`);
@@ -423,7 +609,8 @@ function FigureHead({ title, rev, prev, changes, highlight, onToggle, note }: { 
         {note && <><span className="figure-note">{note}</span><span className="sep" aria-hidden="true">·</span></>}
         {caption}
       </p>
-      <Legend items={legendOf(rev.source)} highlightNote={prev && highlight && parts.length ? `Blue outline: changed since r${prev.n}` : null} />
+      <Legend items={[...(statusLegend ?? []), ...legendOf(rev.source)]} highlightNote={prev && highlight && parts.length ? `Blue outline: changed since r${prev.n}` : null} />
+      {children}
       {prev && (
         <label className="switch">
           <input type="checkbox" checked={highlight} onChange={onToggle} />

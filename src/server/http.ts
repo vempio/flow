@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createReadStream, watch, type FSWatcher } from "node:fs";
-import { mkdir, stat } from "node:fs/promises";
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { extname, join, normalize, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateMermaid } from "./validate.js";
@@ -106,6 +106,38 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 
   if (parts[1] === "info") return json(res, 200, { app: "flow", dir: flowDir(), mcpPath: resolve(webRoot, "../server/mcp.js") });
 
+  // Status of the spec a diagram shows (items, tasks, criteria, tests), written by an external tool
+  // to <flow dir>/status/<diagram id>.json. Read-only; the id is validated so no other file is reachable.
+  if (parts[1] === "status" && req.method === "POST") {
+    // Applications push a diagram's status here. Browsers always send an Origin header on POST, so
+    // refusing any foreign origin (and anything but JSON) keeps web pages from writing statuses.
+    const sid = parts[2];
+    if (!sid || !isId(sid)) throw new HttpError(400, "Invalid diagram id");
+    const origin = req.headers.origin;
+    if (origin && origin !== `http://${HOST}:${port}`) throw new HttpError(403, "Foreign origin");
+    if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) throw new HttpError(415, "Send application/json");
+    const body = await readJson(req, 4_000_000);
+    if (body?.version !== 1 || typeof body.items !== "object") throw new HttpError(422, "Not a version 1 status");
+    const dir = join(flowDir(), "status");
+    await mkdir(dir, { recursive: true });
+    const tmp = join(dir, `.${sid}.${process.pid}.tmp`);
+    await writeFile(tmp, JSON.stringify(body));
+    await rename(tmp, join(dir, `${sid}.json`));
+    return json(res, 200, { ok: true });
+  }
+
+  if (parts[1] === "status" && req.method === "GET") {
+    const sid = parts[2];
+    if (!sid || !isId(sid)) throw new HttpError(400, "Invalid diagram id");
+    try {
+      const body = await readFile(join(flowDir(), "status", `${sid}.json`), "utf8");
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(body);
+    } catch {
+      return json(res, 404, { error: "No status for this diagram" });
+    }
+  }
+
   if (parts[1] !== "diagrams") throw new HttpError(404, "Not found");
   const [, , id, sub, fid] = parts;
 
@@ -189,8 +221,12 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 }
 
 let watcher: FSWatcher | undefined;
+let statusWatcher: FSWatcher | undefined;
 async function watchStore() {
   await mkdir(diagramsDir(), { recursive: true });
+  const statusDir = join(flowDir(), "status");
+  await mkdir(statusDir, { recursive: true });
+  statusWatcher = watch(statusDir, (_e, name) => name?.endsWith(".json") && broadcast({ type: "status", id: name.slice(0, -5) }));
   const pending = new Map<string, NodeJS.Timeout>();
   watcher = watch(diagramsDir(), (_e, name) => {
     if (!name?.endsWith(".json")) return;
@@ -261,6 +297,7 @@ export async function startHttp(): Promise<boolean> {
 
 export function stopHttp() {
   watcher?.close();
+  statusWatcher?.close();
   clearInterval(pinger);
   for (const c of clients) c.end();
   clients.clear();

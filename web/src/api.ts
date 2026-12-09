@@ -1,4 +1,4 @@
-import type { Diagram, DiagramSummary, Feedback } from "./types";
+import type { Diagram, DiagramSummary, Feedback, SpecStatus } from "./types";
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, { ...init, headers: { "content-type": "application/json" } });
@@ -10,6 +10,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   list: () => req<DiagramSummary[]>("/diagrams"),
   get: (id: string) => req<Diagram>(`/diagrams/${id}`),
+  status: (id: string) => req<SpecStatus>(`/status/${id}`).catch(() => null),
   addDraft: (id: string, f: Pick<Feedback, "nodeId" | "nodeLabel" | "text" | "revision">) =>
     req<Feedback>(`/diagrams/${id}/feedback`, { method: "POST", body: JSON.stringify({ ...f, draft: true }) }),
   approve: (id: string, revision: number) => req<Diagram>(`/diagrams/${id}/approve`, { method: "POST", body: JSON.stringify({ revision }) }),

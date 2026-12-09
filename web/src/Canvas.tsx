@@ -14,6 +14,12 @@ type Props = {
   head: (changes: Changes) => ReactNode;
   feedback: Feedback[];
   focusNode: string | null;
+  /** Boxes to light up (the rest dims), e.g. everything one task delivers. */
+  lit?: Set<string> | null;
+  /** Box colours from the spec status (kind of change and progress), overriding the diagram's own. */
+  boxStyles?: Map<string, BoxStyle> | null;
+  /** Content for the hover card and the comment box of a box, if the diagram knows more about it. */
+  infoFor?: (nodeId: string) => ReactNode | null;
   onFocusPin: (fid: string) => void;
   onComment: (nodeId: string, label: string, text: string) => Promise<void>;
   onSvg: (svg: SVGSVGElement | null) => void;
@@ -23,7 +29,10 @@ type Props = {
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
-export function Canvas({ fitKey, source, baseSource, head, feedback, focusNode, onFocusPin, onComment, onSvg, interactive = true }: Props) {
+export type BoxStyle = { fill: string; stroke: string; dash: string | null; width: number };
+
+export function Canvas({ fitKey, source, baseSource, head, feedback, focusNode, lit = null, boxStyles = null, infoFor, onFocusPin, onComment, onSvg, interactive = true }: Props) {
+  const [hover, setHover] = useState<{ nodeId: string; box: Box } | null>(null);
   const vp = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const [svg, setSvg] = useState<string | null>(null);
@@ -117,6 +126,29 @@ export function Canvas({ fitKey, source, baseSource, head, feedback, focusNode, 
     if (focusNode) h.querySelectorAll("g.node").forEach((g) => nodeIdOf(g) === focusNode && g.classList.add("is-focus"));
   }, [focusNode, svg]);
 
+  useEffect(() => {
+    const h = host.current;
+    if (!h || !boxStyles) return;
+    h.querySelectorAll("g.node").forEach((g) => {
+      const st = boxStyles.get(nodeIdOf(g));
+      if (!st) return;
+      g.querySelectorAll<SVGElement>(":scope > rect, :scope > polygon, :scope > path, :scope > circle").forEach((el) => {
+        el.style.fill = st.fill;
+        el.style.stroke = st.stroke;
+        el.style.strokeWidth = `${st.width}px`;
+        el.style.strokeDasharray = st.dash ?? "none";
+      });
+    });
+  }, [boxStyles, svg]);
+
+  useEffect(() => {
+    const h = host.current;
+    if (!h) return;
+    h.querySelectorAll(".is-lit").forEach((g) => g.classList.remove("is-lit"));
+    h.classList.toggle("is-lighting", !!lit);
+    if (lit) h.querySelectorAll("g.node").forEach((g) => lit.has(nodeIdOf(g)) && g.classList.add("is-lit"));
+  }, [lit, svg]);
+
   // Wheel: pinch / ⌘ zooms around the cursor, plain wheel pans.
   useEffect(() => {
     const v = vp.current!;
@@ -190,7 +222,21 @@ export function Canvas({ fitKey, source, baseSource, head, feedback, focusNode, 
   open.forEach((f, i) => f.nodeId && boxes.has(f.nodeId) && pins.set(f.nodeId, [...(pins.get(f.nodeId) ?? []), i]));
 
   return (
-    <div className="canvas" ref={vp} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onKeyDown={onKeyDown}>
+    <div
+      className="canvas"
+      ref={vp}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onKeyDown={onKeyDown}
+      onPointerOver={(e) => {
+        const g = infoFor && (e.target as Element).closest?.("g.node");
+        const id = g ? nodeIdOf(g) : null;
+        if (!id || !boxes.has(id) || !infoFor!(id)) return setHover(null);
+        if (hover?.nodeId !== id) setHover({ nodeId: id, box: boxes.get(id)! });
+      }}
+      onPointerLeave={() => setHover(null)}
+    >
       <div className="figure-head no-pan">{head(changes)}</div>
 
       <div className="layer" style={{ transform: `translate(${t.x}px, ${t.y}px) scale(${t.k})` }}>
@@ -212,8 +258,21 @@ export function Canvas({ fitKey, source, baseSource, head, feedback, focusNode, 
         })}
       </div>
 
+      {hover && !drag.current?.dragging && composer?.nodeId !== hover.nodeId && (
+        <div
+          className="hover-card no-pan"
+          style={{
+            left: clamp(t.x + (hover.box.x + hover.box.w) * t.k + 12, 12, (vp.current?.clientWidth ?? 800) - 472),
+            top: clamp(t.y + hover.box.y * t.k, 12, (vp.current?.clientHeight ?? 600) - 160),
+          }}
+        >
+          {infoFor!(hover.nodeId)}
+        </div>
+      )}
+
       {composer && (
         <Composer
+          info={infoFor?.(composer.nodeId) ?? null}
           key={composer.nodeId}
           storeKey={`flow-unsent:${fitKey}:${composer.nodeId}`}
           label={composer.label}
@@ -266,7 +325,7 @@ const saveUnsent = (k: string, v: string) => {
   } catch {}
 };
 
-function Composer({ storeKey, label, style, onCancel, onSubmit }: { storeKey: string; label: string; style: React.CSSProperties; onCancel: () => void; onSubmit: (t: string) => Promise<void> }) {
+function Composer({ storeKey, label, info, style, onCancel, onSubmit }: { storeKey: string; label: string; info: ReactNode | null; style: React.CSSProperties; onCancel: () => void; onSubmit: (t: string) => Promise<void> }) {
   const [text, setTextState] = useState(() => loadUnsent(storeKey));
   const setText = (v: string) => (setTextState(v), saveUnsent(storeKey, v));
   const [busy, setBusy] = useState(false);
@@ -289,6 +348,7 @@ function Composer({ storeKey, label, style, onCancel, onSubmit }: { storeKey: st
         <span className="composer-node">{label}</span>
         <button type="button" className="icon-btn" onClick={onCancel} aria-label="Cancel"><Icon.close /></button>
       </div>
+      {info && <div className="composer-info">{info}</div>}
       <textarea
         autoFocus
         value={text}
