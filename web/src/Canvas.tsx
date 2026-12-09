@@ -127,7 +127,10 @@ export function Canvas({ fitKey, source, baseSource, head, feedback, focusNode, 
       if (e.ctrlKey || e.metaKey) {
         const r = v.getBoundingClientRect();
         const px = e.clientX - r.left, py = e.clientY - r.top;
-        const nk = clamp(k * Math.exp(-e.deltaY * 0.01), 0.15, 4);
+        // A mouse wheel notch reports ~100 px (or 3 lines); a pinch reports a few px per event.
+        // Cap each event so one notch zooms ~10%, while pinches stay smooth.
+        const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+        const nk = clamp(k * Math.exp(-clamp(dy, -100, 100) * 0.001), 0.15, 4);
         setT({ k: nk, x: px - ((px - x) * nk) / k, y: py - ((py - y) * nk) / k });
       } else setT({ k, x: x - e.deltaX, y: y - e.deltaY });
     };
