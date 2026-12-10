@@ -37,7 +37,7 @@ export type SpecStatus = {
   items: Record<string, ItemStatus>;
   criteria: Criterion[];
   neighbours?: { shown: { file: string; uses: string[]; used_by: string[] }[]; total: number };
-  results?: { files: string[]; written: string | null; unmatched: { file: string; line: number; name: string | null; reason: string }[] };
+  results?: { files: string[]; written: string | null; unmatched: { file: string; line: number; name: string | null; reason: string }[]; stale?: { newer: string[]; count: number } | null };
   note?: string;
   unplanned: { checked: boolean; commits: number; files: Record<string, string[]>; code?: string[]; note: string };
 };

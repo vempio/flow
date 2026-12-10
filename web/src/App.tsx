@@ -620,9 +620,22 @@ function ItemInfo({ item, criteria }: { item: ItemStatus; criteria: Criterion[] 
   );
 }
 
+/** Shown when code or tests changed after the test results were written, so the colours may be out of date. */
+function StaleNotice({ status }: { status: SpecStatus }) {
+  const stale = status.results?.stale;
+  if (!stale) return null;
+  const more = stale.count - stale.newer.length;
+  return (
+    <p className="stale-notice">
+      Test results are older than {stale.newer.join(", ")}{more > 0 ? ` and ${more} more file${more > 1 ? "s" : ""}` : ""}: the colours may be out of date until the tests run again.
+    </p>
+  );
+}
+
 function TaskChips({ status, lit, onLight }: { status: SpecStatus; lit: { kind: string; key: string } | null; onLight: (l: { kind: "task"; key: string } | null) => void }) {
   return (
     <div className="task-chips">
+      <StaleNotice status={status} />
       <span className="task-chips-label">
         Status of {status.spec} at commit {status.commit}, {ago(status.generated)}; tests {status.tests}. Show what a task delivers:
       </span>
@@ -644,6 +657,7 @@ function CriteriaPanel({ status, lit, onLight }: { status: SpecStatus; lit: { ki
       <p className="criteria-note">
         Acceptance criteria from <code>{status.spec}</code>, each with the tests citing it and their results ({status.tests}). Click a criterion to light up its parts.
       </p>
+      <StaleNotice status={status} />
       {status.note && <p className="criteria-note">{status.note}</p>}
       {!!status.results?.unmatched.length && (
         <p className="criteria-note">
