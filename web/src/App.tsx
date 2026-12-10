@@ -437,7 +437,7 @@ export function App() {
             )}
           </div>
           {side === "criteria" && status ? (
-            <CriteriaPanel status={status} lit={lit} onLight={setLit} />
+            <CriteriaPanel status={status} title={d.title} lit={lit} onLight={setLit} />
           ) : side === "feedback" ? (
             <FeedbackPanel
               items={d.feedback}
@@ -620,6 +620,22 @@ function ItemInfo({ item, criteria }: { item: ItemStatus; criteria: Criterion[] 
   );
 }
 
+/** How this diagram's committed copy matches the tasks: boxes naming an item no task lists, and items no box shows. */
+function DiagramCheck({ status, title }: { status: SpecStatus; title: string }) {
+  if (!status.diagrams) return null;
+  const mine = status.diagrams.find((x) => x.title === title);
+  const unknown = mine?.unknown_boxes ?? [];
+  const unshown = status.unshown ?? [];
+  if (!mine) return <p className="criteria-note">This diagram isn't committed with its spec yet ({status.spec}/diagrams.md).</p>;
+  if (!unknown.length && !unshown.length) return null;
+  return (
+    <p className="criteria-note item-flag">
+      {unknown.length > 0 && `Boxes naming an item no task lists: ${unknown.map((u) => `${u.box} (${u.item})`).join(", ")}. `}
+      {unshown.length > 0 && `Items the tasks list that no diagram of this spec shows: ${unshown.join(", ")}.`}
+    </p>
+  );
+}
+
 /** Shown when code or tests changed after the test results were written, so the colours may be out of date. */
 function StaleNotice({ status }: { status: SpecStatus }) {
   const stale = status.results?.stale;
@@ -651,13 +667,14 @@ function TaskChips({ status, lit, onLight }: { status: SpecStatus; lit: { kind: 
   );
 }
 
-function CriteriaPanel({ status, lit, onLight }: { status: SpecStatus; lit: { kind: string; key: string } | null; onLight: (l: { kind: "criterion"; key: string } | null) => void }) {
+function CriteriaPanel({ status, title, lit, onLight }: { status: SpecStatus; title: string; lit: { kind: string; key: string } | null; onLight: (l: { kind: "criterion"; key: string } | null) => void }) {
   return (
     <div className="criteria">
       <p className="criteria-note">
         Acceptance criteria from <code>{status.spec}</code>, each with the tests citing it and their results ({status.tests}). Click a criterion to light up its parts.
       </p>
       <StaleNotice status={status} />
+      <DiagramCheck status={status} title={title} />
       {status.note && <p className="criteria-note">{status.note}</p>}
       {!!status.results?.unmatched.length && (
         <p className="criteria-note">

@@ -39,5 +39,7 @@ export type SpecStatus = {
   neighbours?: { shown: { file: string; uses: string[]; used_by: string[] }[]; total: number };
   results?: { files: string[]; written: string | null; unmatched: { file: string; line: number; name: string | null; reason: string }[]; stale?: { newer: string[]; count: number } | null };
   note?: string;
+  diagrams?: { title: string; asked_for: string | null; boxes: number; unknown_boxes: { box: string; item: string }[] }[];
+  unshown?: string[];
   unplanned: { checked: boolean; commits: number; files: Record<string, string[]>; code?: string[]; note: string };
 };
