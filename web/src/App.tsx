@@ -579,7 +579,9 @@ export function styleFor(change: ItemStatus["change"], state: ItemStatus["state"
 const AROUND_STYLE: BoxStyle = { fill: "#1a1a1d", stroke: "#55555c", dash: "3 3", width: 1 };
 const UNPLANNED_STYLE: BoxStyle = { fill: "#0f2e38", stroke: "#4fc3d9", dash: null, width: 2 };
 
-const STATE_LABEL: Record<string, string> = { built: "built", unconfirmed: "done, not confirmed by tests", partial: "partly built", planned: "planned", passing: "passing", failing: "failing", possible: "only guessed tests", untested: "no linked test" };
+const STATE_LABEL: Record<string, string> = { built: "built", unconfirmed: "done, not confirmed by tests", partial: "partly built", planned: "planned", passing: "passing", failing: "failing", "not run": "tests not run", untested: "no citing test" };
+/** CSS class for a state or test status: "not run" becomes state-not-run. */
+const stateClass = (s: string) => `state state-${s.replace(/ /g, "-")}`;
 
 /** What the spec says and the code shows about one item, for the hover card and the comment box. */
 function ItemInfo({ item, criteria }: { item: ItemStatus; criteria: Criterion[] }) {
@@ -607,7 +609,7 @@ function ItemInfo({ item, criteria }: { item: ItemStatus; criteria: Criterion[] 
               .sort((a, b) => Number(!(a.why?.[item.key] ?? []).some((w) => w.startsWith("named"))) - Number(!(b.why?.[item.key] ?? []).some((w) => w.startsWith("named"))))
               .map((c) => (
                 <li key={c.id}>
-                  <span className={`state state-${c.state}`}>{STATE_LABEL[c.state]}</span> {c.text}
+                  <span className={stateClass(c.state)}>{STATE_LABEL[c.state]}</span> {c.text}
                   {c.why?.[item.key] && <span className="crit-why">{c.why[item.key].join("; ")}</span>}
                 </li>
               ))}
@@ -640,25 +642,30 @@ function CriteriaPanel({ status, lit, onLight }: { status: SpecStatus; lit: { ki
   return (
     <div className="criteria">
       <p className="criteria-note">
-        Acceptance criteria from <code>{status.spec}</code>, each with the tests whose tag matches it and their result from the last run ({ago(status.generated)}).
-        A test counts only when the match is clear; close calls are listed as possible. Click a criterion to light up its parts.
+        Acceptance criteria from <code>{status.spec}</code>, each with the tests citing it and their results ({status.tests}). Click a criterion to light up its parts.
       </p>
+      {status.note && <p className="criteria-note">{status.note}</p>}
+      {!!status.results?.unmatched.length && (
+        <p className="criteria-note">
+          {status.results.unmatched.length} citing test(s) have no single result: {status.results.unmatched.map((u) => `${u.name ?? `${u.file}:${u.line}`} (${u.reason})`).join("; ")}.
+        </p>
+      )}
       <ol>
         {status.criteria.map((c) => {
           const on = lit?.kind === "criterion" && lit.key === c.id;
           return (
             <li key={c.id} className={on ? "is-on" : ""}>
               <button className="crit-head" onClick={() => onLight(on ? null : { kind: "criterion", key: c.id })}>
-                <span className={`state state-${c.state}`}>{STATE_LABEL[c.state]}</span>
+                <span className={stateClass(c.state)}>{STATE_LABEL[c.state]}</span>
               </button>
               <p className="crit-text">{c.text}</p>
               {!!c.tasks?.length && <p className="crit-tag">Delivered by {c.tasks.map((t) => `task ${t.n} (${t.done ? "done" : "open"})`).join(", ")}</p>}
               {c.tests.length > 0 && (
                 <ul className="crit-tests">
                   {c.tests.map((t) => (
-                    <li key={t.file + t.name} className={t.confident ? "" : "is-possible"}>
-                      <span className={`state state-${t.status}`}>{t.status}</span> <code>{t.name}</code>
-                      <span className="crit-tag">tag: {t.tag} (match {Math.round(t.match * 100)}%{t.confident ? "" : ", possible"})</span>
+                    <li key={`${t.file}:${t.line ?? t.name}`}>
+                      <span className={stateClass(t.status)}>{t.status}</span> <code>{t.name}</code>
+                      <span className="crit-tag">{t.file}{t.line ? `:${t.line}` : ""}</span>
                     </li>
                   ))}
                 </ul>
@@ -667,7 +674,7 @@ function CriteriaPanel({ status, lit, onLight }: { status: SpecStatus; lit: { ki
           );
         })}
       </ol>
-      <p className="criteria-note">Unplanned changes: {status.unplanned.checked ? `${Object.keys(status.unplanned.files).length} files changed by this spec's commits that no task names.` : status.unplanned.note}</p>
+      <p className="criteria-note">Unplanned changes: {status.unplanned.checked ? `${Object.keys(status.unplanned.files).length}: ${status.unplanned.note}.` : status.unplanned.note}</p>
       {status.unplanned.checked && (
         <ul className="crit-tests">
           {Object.entries(status.unplanned.files).map(([f, commits]) => <li key={f}><code>{f}</code> <span className="crit-tag">{commits[0]}</span></li>)}

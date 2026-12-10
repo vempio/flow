@@ -24,8 +24,9 @@ export type ItemStatus = {
   outside_repo: boolean;
   flags: string[];
 };
-export type TestStatus = { file: string; name: string; tag: string; match: number; confident: boolean; status: string };
-export type Criterion = { id: string; text: string; state: "passing" | "failing" | "possible" | "untested"; tests: TestStatus[]; items: string[]; why?: Record<string, string[]>; tasks?: { n: number; done: boolean }[] };
+/** A test citing a criterion; status: passed, failed, skipped, pending (a placeholder), no result, ambiguous. */
+export type TestStatus = { file: string; line?: number; name: string; tag: string; status: string };
+export type Criterion = { id: string; text: string; state: "passing" | "failing" | "not run" | "untested"; demo?: boolean; tests: TestStatus[]; items: string[]; why?: Record<string, string[]>; tasks?: { n: number; done: boolean }[] };
 export type SpecStatus = {
   version: number;
   commit: string;
@@ -36,5 +37,7 @@ export type SpecStatus = {
   items: Record<string, ItemStatus>;
   criteria: Criterion[];
   neighbours?: { shown: { file: string; uses: string[]; used_by: string[] }[]; total: number };
+  results?: { files: string[]; written: string | null; unmatched: { file: string; line: number; name: string | null; reason: string }[] };
+  note?: string;
   unplanned: { checked: boolean; commits: number; files: Record<string, string[]>; code?: string[]; note: string };
 };

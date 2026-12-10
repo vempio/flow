@@ -388,9 +388,9 @@ code.inline { font-size: 12.5px; color: var(--text); background: var(--raised); 
 .item-crit .state { margin-right: 6px; }
 .state { display: inline-block; padding: 1px 7px; border-radius: 9px; font: 600 11px/18px var(--sans); white-space: nowrap; background: var(--raised); color: var(--text-2); border: 1px solid var(--line-2); }
 .state-built, .state-passing, .state-passed { color: #8fe3a5; border-color: #2f6b3e; background: #12301b; }
-.state-partial, .state-possible { color: #f0c040; border-color: #6b5420; background: #2e250c; }
+.state-partial, .state-not-run, .state-no-result, .state-ambiguous { color: #f0c040; border-color: #6b5420; background: #2e250c; }
 .state-failing, .state-failed { color: #f08a80; border-color: #7a2f2a; background: #33150f; }
-.state-planned, .state-untested { color: var(--text-3); border-style: dashed; }
+.state-planned, .state-untested, .state-pending, .state-skipped { color: var(--text-3); border-style: dashed; }
 .task-chips { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 12.5px; color: var(--text-3); }
 .chip-task { padding: 3px 10px; border-radius: 12px; border: 1px dashed var(--line-2); color: var(--text-2); font-size: 12.5px; }
 .chip-task.is-done { border-style: solid; }
@@ -405,7 +405,6 @@ code.inline { font-size: 12.5px; color: var(--text); background: var(--raised); 
 .crit-text { margin: 6px 0 0; color: var(--text-2); }
 .crit-tests { margin: 6px 0 0; padding-left: 0; list-style: none; font-size: 12px; }
 .crit-tests li { margin: 4px 0; color: var(--text-2); }
-.crit-tests li.is-possible { opacity: 0.7; }
 .crit-tests code { font-size: 11.5px; color: var(--text); word-break: break-all; }
 .crit-tag { display: block; color: var(--text-3); }
 .item-crit-head { margin: 10px 0 4px; color: var(--text); font-weight: 600; font-size: 12.5px; }
