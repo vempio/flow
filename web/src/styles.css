@@ -385,6 +385,7 @@ code.inline { font-size: 12.5px; color: var(--text); background: var(--raised); 
 .item-tasks li.is-done { color: var(--text-3); }
 .item-note, .item-flag, .item-crit { margin: 6px 0 0; font-size: 12.5px; }
 .item-flag { color: #f0a090; }
+.model-differences { margin: 4px 0 0; padding-left: 18px; }
 .stale-notice { flex-basis: 100%; margin: 0 0 6px; padding: 6px 10px; font-size: 12.5px; color: #f0c040; border: 1px solid #6b5420; background: #2e250c; border-radius: 6px; }
 .item-crit .state { margin-right: 6px; }
 .state { display: inline-block; padding: 1px 7px; border-radius: 9px; font: 600 11px/18px var(--sans); white-space: nowrap; background: var(--raised); color: var(--text-2); border: 1px solid var(--line-2); }

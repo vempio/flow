@@ -42,4 +42,11 @@ export type SpecStatus = {
   diagrams?: { title: string; asked_for: string | null; boxes: number; unknown_boxes: { box: string; item: string }[] }[];
   unshown?: string[];
   unplanned: { checked: boolean; commits: number; files: Record<string, string[]>; code?: string[]; note: string };
+  architecture?: {
+    state: "agree" | "differ" | "invalid" | "not checked";
+    caused?: number;
+    differences?: { kind: string; text: string; caused?: boolean }[];
+    errors?: { message: string; file: string | null; line: number | null }[];
+    why?: string;
+  };
 };

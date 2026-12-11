@@ -636,6 +636,31 @@ function DiagramCheck({ status, title }: { status: SpecStatus; title: string }) 
   );
 }
 
+const MODEL_LINES = 8;
+
+/** Shown when the project's architecture model and its code differ, or the model could not be checked. */
+function ModelNotice({ status }: { status: SpecStatus }) {
+  const model = status.architecture;
+  if (!model || model.state === "agree") return null;
+  if (model.state === "not checked") return <p className="stale-notice">Architecture model not checked: {model.why}</p>;
+  if (model.state === "invalid")
+    return <p className="stale-notice">Architecture model invalid, so nothing was compared: {(model.errors ?? []).map((e) => `${e.file ? `${e.file}${e.line ? `:${e.line}` : ""} ` : ""}${e.message}`).join("; ")}</p>;
+  const all = model.differences ?? [];
+  const ordered = [...all.filter((d) => d.caused), ...all.filter((d) => !d.caused)];
+  const caused = model.caused ?? 0;
+  return (
+    <div className="stale-notice">
+      Architecture model and code differ: {caused} caused by this spec's tasks, {all.length - caused} elsewhere.
+      <ul className="model-differences">
+        {ordered.slice(0, MODEL_LINES).map((d, i) => (
+          <li key={i}>{d.caused ? "This spec: " : "Elsewhere: "}{d.text}</li>
+        ))}
+        {ordered.length > MODEL_LINES && <li>and {ordered.length - MODEL_LINES} more</li>}
+      </ul>
+    </div>
+  );
+}
+
 /** Shown when code or tests changed after the test results were written, so the colours may be out of date. */
 function StaleNotice({ status }: { status: SpecStatus }) {
   const stale = status.results?.stale;
@@ -651,6 +676,7 @@ function StaleNotice({ status }: { status: SpecStatus }) {
 function TaskChips({ status, lit, onLight }: { status: SpecStatus; lit: { kind: string; key: string } | null; onLight: (l: { kind: "task"; key: string } | null) => void }) {
   return (
     <div className="task-chips">
+      <ModelNotice status={status} />
       <StaleNotice status={status} />
       <span className="task-chips-label">
         Status of {status.spec} at commit {status.commit}, {ago(status.generated)}; tests {status.tests}. Show what a task delivers:
