@@ -121,7 +121,11 @@ export default function (pi: ExtensionAPI) {
     pi.registerTool({
       name: t.name,
       label: label(t.name),
-      description: t.description,
+      // In pi, reviews arrive on their own as a message; a blocking wait only holds that message back.
+      description:
+        t.name === "wait_for_feedback"
+          ? "Not needed in pi: the user's review and their \"Looks good\" arrive on their own as a message once they send it. Call this only when the user asks you to wait; it blocks until feedback, approval, timeout, or the user interrupts."
+          : t.description,
       // Pi validates plain JSON Schema; the zod shape stays the single source shared with the MCP server.
       parameters: z.toJSONSchema(z.object(t.shape)) as any,
       ...(isCreate && {
@@ -131,9 +135,9 @@ export default function (pi: ExtensionAPI) {
           "When a flow-feedback message arrives, address every item with update_diagram, then call resolve_feedback for each one.",
         ],
       }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
+      async execute(_id, params, signal, _onUpdate, ctx) {
         await ensureViewer().catch(() => false);
-        const r = await t.run(params, AUTHOR, session);
+        const r = await t.run(params, AUTHOR, session, signal);
         if (!r.isError && r.diagramId && (isCreate || t.name === "update_diagram")) {
           own(r.diagramId);
           const d = await getDiagram(r.diagramId);

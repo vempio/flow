@@ -133,3 +133,32 @@ test("human edits: conflict on stale base, agent update refused until it has see
   const d = await store.addHumanRevision(id, "flowchart LR\n a-->b-->c-->d-->e", 3);
   assert.equal(store.lastAgentSession(d), "s1");
 });
+
+test("waitForFeedback: ends when the caller aborts, long before its timeout", async () => {
+  const { waitForFeedback } = await import("./feedback.js");
+  const d = await store.createDiagram("Abortable", "flowchart TD\n a-->b", "t");
+  const ac = new AbortController();
+  const started = Date.now();
+  const waiting = waitForFeedback(300_000, d.id, ac.signal);
+  setTimeout(() => ac.abort(), 100);
+  assert.deepEqual(await waiting, { kind: "aborted" });
+  assert.ok(Date.now() - started < 2000, `took ${Date.now() - started} ms`);
+});
+
+test("waitForFeedback: ends when the user presses Looks good", async () => {
+  const { waitForFeedback } = await import("./feedback.js");
+  const d = await store.createDiagram("Approvable", "flowchart TD\n a-->b", "t");
+  const waiting = waitForFeedback(300_000, d.id);
+  await new Promise((r) => setTimeout(r, 100));
+  await store.approve(d.id, 1);
+  const r = await waiting;
+  assert.equal(r.kind, "approved");
+  assert.match(r.kind === "approved" ? r.report : "", /Approvable.*r1/);
+});
+
+test("waitForFeedback: an approval from before the wait does not end it", async () => {
+  const { waitForFeedback } = await import("./feedback.js");
+  const d = await store.createDiagram("Approved before", "flowchart TD\n a-->b", "t");
+  await store.approve(d.id, 1);
+  assert.deepEqual(await waitForFeedback(700, d.id), { kind: "timeout" });
+});

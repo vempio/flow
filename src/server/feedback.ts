@@ -78,19 +78,39 @@ export async function waitForReview(id: string, rev: number, signal?: AbortSigna
   return { kind: "gone" };
 }
 
-/** Resolves with the report as soon as open feedback exists, or null after `timeoutMs`. */
-export async function waitForFeedback(timeoutMs: number, onlyId?: string, signal?: AbortSignal): Promise<string | null> {
+export type Wait = { kind: "feedback" | "approved"; report: string } | { kind: "timeout" } | { kind: "aborted" };
+
+/** Approved revision per diagram (or one), to tell a new "Looks good" from an old one. */
+async function approvals(onlyId?: string): Promise<Map<string, number>> {
+  const diagrams = (await listDiagrams()).filter((d) => (onlyId ? d.id === onlyId : true));
+  return new Map(diagrams.map((d) => [d.id, d.approved ?? 0]));
+}
+
+/**
+ * Waits until open feedback exists, the user presses "Looks good" on a diagram (one approved after the wait
+ * began), `timeoutMs` passes, or `signal` aborts. Aborting ends the wait within one poll, so the agent's user
+ * can interrupt it.
+ */
+export async function waitForFeedback(timeoutMs: number, onlyId?: string, signal?: AbortSignal): Promise<Wait> {
   const deadline = Date.now() + timeoutMs;
+  const before = await approvals(onlyId);
   let last = -1;
   while (!signal?.aborted) {
     const s = await stamp();
     if (s !== last) {
       last = s;
       const report = await pendingFeedbackReport(onlyId);
-      if (report) return report;
+      if (report) return { kind: "feedback", report };
+      for (const d of (await listDiagrams()).filter((x) => (onlyId ? x.id === onlyId : true))) {
+        if ((d.approved ?? 0) > (before.get(d.id) ?? 0))
+          return { kind: "approved", report: `The user approved "${d.title}" (id: ${d.id}) r${d.approved} in the Flow viewer ("Looks good"). Carry on.` };
+      }
     }
-    if (Date.now() >= deadline) return null;
-    await new Promise((r) => setTimeout(r, 500));
+    if (Date.now() >= deadline) return { kind: "timeout" };
+    await new Promise<void>((r) => {
+      const t = setTimeout(r, 500);
+      signal?.addEventListener("abort", () => (clearTimeout(t), r()), { once: true });
+    });
   }
-  return null;
+  return { kind: "aborted" };
 }

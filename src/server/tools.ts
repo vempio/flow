@@ -11,7 +11,8 @@ export type FlowTool = {
   name: string;
   description: string;
   shape: z.ZodRawShape;
-  run: (args: any, author: string, session?: string) => Promise<ToolResult>;
+  /** `signal` aborts a long-running tool when the agent's user interrupts it. */
+  run: (args: any, author: string, session?: string, signal?: AbortSignal) => Promise<ToolResult>;
 };
 
 // Latest revision each agent session has seen per diagram, so update_diagram never silently
@@ -127,9 +128,12 @@ export const tools: FlowTool[] = [
       id: z.string().optional().describe("Only wait on this diagram (default: any)"),
       timeoutSec: z.number().int().min(1).max(600).optional().describe("Max seconds to wait (default 50)"),
     },
-    async run({ id, timeoutSec }, _author, session) {
-      const report = await waitForFeedback((timeoutSec ?? 50) * 1000, id);
-      if (!report) return ok(`No new feedback after ${timeoutSec ?? 50}s. Call wait_for_feedback again to keep waiting.`);
+    async run({ id, timeoutSec }, _author, session, signal) {
+      const r = await waitForFeedback((timeoutSec ?? 50) * 1000, id, signal);
+      if (r.kind === "aborted") return ok("Stopped waiting: the user interrupted. Don't call wait_for_feedback again unless asked.");
+      if (r.kind === "timeout") return ok(`No new feedback after ${timeoutSec ?? 50}s. Call wait_for_feedback again to keep waiting.`);
+      if (r.kind === "approved") return ok(r.report, id);
+      const report = r.report;
       // Edit-kind feedback ships the current source; mark it seen so the follow-up update isn't refused.
       const all = id ? [await getDiagram(id)] : await listDiagrams();
       for (const d of all) if (d) markSeen(session, d.id, d.revisions.at(-1)!.n);

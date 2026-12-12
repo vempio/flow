@@ -18,8 +18,8 @@ const openViewer = (url: string) => {
 };
 
 for (const t of tools) {
-  server.registerTool(t.name, { description: t.description, inputSchema: t.shape }, async (args: any) => {
-    const r = await t.run(args, AUTHOR);
+  server.registerTool(t.name, { description: t.description, inputSchema: t.shape }, async (args: any, extra: { signal?: AbortSignal }) => {
+    const r = await t.run(args, AUTHOR, undefined, extra?.signal);
     if (t.name === "create_diagram" && !r.isError && r.diagramId && !opened) (opened = true), openViewer(viewerUrl(r.diagramId));
     return { content: [{ type: "text" as const, text: r.text }], ...(r.isError && { isError: true }) };
   });
