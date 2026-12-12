@@ -52,3 +52,6 @@ export type SpecStatus = {
     why?: string;
   };
 };
+
+/** One legend entry: a colour swatch and what it means. */
+export type LegendItem = { name: string; label: string; fill?: string; stroke?: string; dashed: boolean };
