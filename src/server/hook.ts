@@ -8,9 +8,11 @@
 //        flow-hook --print    (prints the settings.json snippet to install it)
 import { pendingFeedbackReport, openFeedback, waitForReview } from "./feedback.js";
 import { getDiagram } from "./store.js";
+import { fileURLToPath } from "node:url";
 
-const CMD = "npx -y -p @rawnly/flow flow-hook";
-// Plugin MCP tools are named mcp__plugin_flow_flow__*, manual installs mcp__flow__*.
+// Run this very file again: Flow isn't on npm, so the hook command points at the built copy in the clone.
+const CMD = `node "${fileURLToPath(import.meta.url)}"`;
+// Claude Code names the tools mcp__flow__*; the pattern also matches prefixed names such as mcp__plugin_flow_flow__*.
 const REVIEW_MATCHER = "mcp__.*flow.*__(create_diagram|update_diagram|resolve_feedback)";
 const REVIEW_TIMEOUT = 345_600; // 4 days, like Plannotator: the user reviews when they're ready
 
