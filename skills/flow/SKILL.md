@@ -35,7 +35,7 @@ The user can edit in the viewer. If `update_diagram` is refused with "Not saved:
 
 ## Style
 
-- One node per component: short bold title, optional subtitle on a second line: `api["API Gateway<br/>auth, rate limit"]`.
+- One node per component: short title (the viewer sets it bold, so no Markdown), optional subtitle on a second line: `api["API Gateway<br/>auth, rate limit"]`.
 - Stable, meaningful node ids (`api`, `queue`, `db`), not `A`, `B`, `C`. Comments are anchored to ids, so keep ids stable across revisions.
 - Open with `accDescr { ... }`: what the reader is looking at, the user's goal, what the change gives them, and whether the diagram shows today's state or a plan, naming the spec it belongs to. The viewer shows it above the diagram.
 - Colour by meaning only, never decoration: `classDef` named `new`, `changed`, `removed`, `decision` or `existing`, or any name with a `%% legend <class>: <text>` line. In a sequence diagram, shade with `rect rgba(...)` and add `%% legend <colour>: <text>`. The viewer builds the legend from these and outlines changes since the previous revision in blue itself, so don't use blue.

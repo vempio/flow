@@ -27,7 +27,7 @@ export const markSeen = (session: string | undefined, id: string, n: number) => 
 const ok = (text: string, diagramId?: string): ToolResult => ({ text, diagramId });
 const fail = (text: string): ToolResult => ({ text, isError: true });
 
-const STYLE_HINT = `Style: one node per component with a short bold title and an optional subtitle on a second line, e.g. A["Worker<br/>rate bound, daily cap"]. Start every diagram with an accDescr { ... } block the viewer shows above it: what the reader is looking at, the user's goal, what the change gives them, and whether it shows today's state or a plan (naming the spec it belongs to). Colour only by meaning, with classDefs named new, changed, removed, decision or existing (or a %% legend <class>: <text> line); the viewer builds the legend from them and outlines changes since the previous revision in blue on its own.`;
+const STYLE_HINT = `Style: one node per component with a short title (the viewer sets it bold; no Markdown) and an optional subtitle on a second line, e.g. A["Worker<br/>rate bound, daily cap"]. Start every diagram with an accDescr { ... } block the viewer shows above it: what the reader is looking at, the user's goal, what the change gives them, and whether it shows today's state or a plan (naming the spec it belongs to). Colour only by meaning, with classDefs named new, changed, removed, decision or existing (or a %% legend <class>: <text> line); the viewer builds the legend from them and outlines changes since the previous revision in blue on its own.`;
 
 export const summary = (d: Diagram) => {
   const r = d.revisions.at(-1)!;

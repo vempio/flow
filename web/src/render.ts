@@ -110,6 +110,9 @@ export function renderSvg(source: string): Promise<string> {
 /** Turns `Title<br>subtitle` labels into a bold title and a muted subtitle. */
 export function splitLabels(root: ParentNode) {
   root.querySelectorAll(".node .nodeLabel").forEach((label) => {
+    // Mermaid shows Markdown bold in a plain label as literal asterisks; the title is set bold anyway.
+    const walk = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+    for (let t = walk.nextNode(); t; t = walk.nextNode()) if (t.nodeValue?.includes("**")) t.nodeValue = t.nodeValue.replace(/\*\*(.+?)\*\*/g, "$1");
     const host = label.querySelector("p") ?? label;
     const br = host.querySelector("br");
     if (!br || host.querySelector(".sub")) return;
