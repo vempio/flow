@@ -23,6 +23,8 @@ export type ItemStatus = {
   files: string[];
   outside_repo: boolean;
   flags: string[];
+  /** Every item a box covers, when it covers more than one; key is then the first. */
+  keys?: string[];
 };
 /** A test citing a criterion; status: passed, failed, skipped, pending (a placeholder), no result, ambiguous. */
 export type TestStatus = { file: string; line?: number; name: string; tag: string; status: string };

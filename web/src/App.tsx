@@ -139,7 +139,7 @@ export function App() {
     }
     return src;
   }, [rev, status, unplannedNodes, aroundNodes]);
-  const nodeItems = useMemo(() => (rev ? itemsOf(rev.source) : new Map<string, BoxItem>()), [rev]);
+  const nodeItems = useMemo(() => (rev ? itemsOf(rev.source) : new Map<string, BoxItem[]>()), [rev]);
   const nodeSteps = useMemo(() => (rev ? stepsOf(rev.source) : new Map<string, { tasks: number[]; change: ItemStatus["change"] }>()), [rev]);
   // A process step's state comes from the tasks that deliver it.
   const stepState = useCallback(
@@ -153,17 +153,24 @@ export function App() {
     },
     [nodeSteps, status],
   );
-  // A box's view of its item: only the tasks working on the part of the file the box shows.
+  // A box's view of its items: only the tasks working on the part of a file the box shows. A box
+  // covering several items takes the state of its least finished one.
   const boxItem = useCallback(
     (nodeId: string): ItemStatus | null => {
-      const b = nodeItems.get(nodeId);
-      const item = b && status?.items[b.key];
-      if (!item) return null;
-      const change = b!.change ?? item.change;
-      if (!b!.tasks) return { ...item, change };
-      const tasks = item.tasks.filter((t) => b!.tasks!.includes(t.n));
-      const done = tasks.some((t) => t.done), open = tasks.some((t) => !t.done);
-      return { ...item, change, tasks, state: done && open ? "partial" : done ? "built" : "planned" };
+      const parts = (nodeItems.get(nodeId) ?? []).flatMap((b): ItemStatus[] => {
+        const item = status?.items[b.key];
+        if (!item) return [];
+        const change = b.change ?? item.change;
+        if (!b.tasks) return [{ ...item, change }];
+        const tasks = item.tasks.filter((t) => b.tasks!.includes(t.n));
+        const done = tasks.some((t) => t.done), open = tasks.some((t) => !t.done);
+        return [{ ...item, change, tasks, state: done && open ? "partial" : done ? "built" : "planned" }];
+      });
+      if (parts.length <= 1) return parts[0] ?? null;
+      const state = STATE_ORDER.find((s) => parts.some((p) => p.state === s)) ?? parts[0].state;
+      const change = parts.every((p) => p.change === parts[0].change) ? parts[0].change : "changed";
+      const tasks = [...new Map(parts.flatMap((p) => p.tasks).map((t) => [t.n, t])).values()].sort((a, b) => a.n - b.n);
+      return { ...parts[0], state, change, tasks, files: parts.flatMap((p) => p.files), flags: parts.flatMap((p) => p.flags), keys: parts.map((p) => p.key) };
     },
     [nodeItems, status],
   );
@@ -174,7 +181,7 @@ export function App() {
         .filter(([node, b]) =>
           lit.kind === "task"
             ? (boxItem(node)?.tasks ?? []).some((t) => String(t.n) === lit.key)
-            : (status.criteria.find((c) => c.id === lit.key)?.items ?? []).includes(b.key),
+            : b.some((x) => (status.criteria.find((c) => c.id === lit.key)?.items ?? []).includes(x.key)),
         )
         .map(([node]) => node)
         .concat(lit.kind === "task" ? [...nodeSteps].filter(([, st]) => st.tasks.includes(Number(lit.key))).map(([node]) => node) : []),
@@ -246,7 +253,7 @@ export function App() {
           </div>
         );
       const item = boxItem(nodeId);
-      return item ? <ItemInfo item={item} criteria={status!.criteria.filter((c) => c.items.includes(item.key))} /> : null;
+      return item ? <ItemInfo item={item} criteria={status!.criteria.filter((c) => (item.keys ?? [item.key]).some((k) => c.items.includes(k)))} /> : null;
     },
     [boxItem, status, stepState, unplannedNodes, aroundNodes],
   );
@@ -588,7 +595,7 @@ function ItemInfo({ item, criteria }: { item: ItemStatus; criteria: Criterion[] 
   return (
     <div className="item-info">
       <div className="item-head">
-        <code>{item.files[0] ?? item.key}</code>
+        <code>{item.keys ? item.keys.join(", ") : item.files[0] ?? item.key}</code>
         <span className={`state state-${item.state}`}>{STATE_LABEL[item.state]}</span>
       </div>
       {item.plan && <p className="item-plan">{item.plan}</p>}
@@ -635,6 +642,9 @@ function DiagramCheck({ status, title }: { status: SpecStatus; title: string }) 
     </p>
   );
 }
+
+/** Item states from least to most finished; a box covering several items shows the first that occurs. */
+const STATE_ORDER: ItemStatus["state"][] = ["planned", "partial", "unconfirmed", "built"];
 
 const MODEL_LINES = 8;
 

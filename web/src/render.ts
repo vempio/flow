@@ -143,12 +143,13 @@ export function tagSequence(root: Element) {
 
 export type BoxItem = { key: string; tasks: number[] | null; change: "new" | "changed" | "removed" | null };
 
-/** Which real item each box stands for: "%% item <nodeId>: <item key>" lines in the source.
+/** Which real items each box stands for: "%% item <nodeId>: <item key>" lines in the source; a box
+ *  with several such lines covers several items (a component spanning files, for instance).
  *  When a box shows only part of a file, "(task 2)" or "(tasks 1, 3)" after the key limits it
  *  to the tasks that work on that part, and "removed" / "new" / "changed" in the same brackets
  *  says how that part changes. */
-export function itemsOf(source: string): Map<string, BoxItem> {
-  const m = new Map<string, BoxItem>();
+export function itemsOf(source: string): Map<string, BoxItem[]> {
+  const m = new Map<string, BoxItem[]>();
   for (const x of source.matchAll(/^\s*%%\s*item\s+([\w-]+)\s*:\s*(.+?)\s*$/gm)) {
     // Optional suffix "(task 2)", "(tasks 1, 3)" and/or "removed" / "new" / "changed", e.g. "(task 3, removed)":
     // the part of the file a box shows can change in a different way from the file as a whole.
@@ -156,11 +157,13 @@ export function itemsOf(source: string): Map<string, BoxItem> {
     const opts = part ? part[2] : "";
     const tasks = /tasks?\s+([\d,\s]+?)(?:,\s*(?:new|changed|removed)|$)/.exec(opts);
     const change = /\b(new|changed|removed)\b/.exec(opts);
-    m.set(x[1], {
+    const list = m.get(x[1]) ?? [];
+    list.push({
       key: part ? part[1] : x[2],
       tasks: tasks ? tasks[1].split(",").map((n) => Number(n.trim())).filter(Boolean) : null,
       change: (change?.[1] as BoxItem["change"]) ?? null,
     });
+    m.set(x[1], list);
   }
   return m;
 }
