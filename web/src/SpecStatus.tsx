@@ -74,8 +74,8 @@ export function useSpecStatus(rev: Revision | null, status: SpecStatus | null, a
     },
     [nodeItems, status],
   );
-  const litNodes = useMemo(() => {
-    if (!lit || !status) return null;
+  const nodesFor = useCallback((lit: Lit): Set<string> => {
+    if (!status) return new Set();
     return new Set(
       [...nodeItems]
         .filter(([node, b]) =>
@@ -86,7 +86,10 @@ export function useSpecStatus(rev: Revision | null, status: SpecStatus | null, a
         .map(([node]) => node)
         .concat(lit.kind === "task" ? [...nodeSteps].filter(([, st]) => st.tasks.includes(Number(lit.key))).map(([node]) => node) : []),
     );
-  }, [lit, status, nodeItems, boxItem, nodeSteps]);
+  }, [status, nodeItems, boxItem, nodeSteps]);
+  const litNodes = useMemo(() => (lit && status ? nodesFor(lit) : null), [lit, status, nodesFor]);
+  // Tasks no box of this diagram shows: every task should light something up.
+  const darkTasks = useMemo(() => (status?.tasks ?? []).filter((t) => !nodesFor({ kind: "task", key: String(t.n) }).size).map((t) => t.n), [status, nodesFor]);
   const boxStyles = useMemo(() => {
     if (!status) return null;
     const m = new Map<string, BoxStyle>();
@@ -158,7 +161,9 @@ export function useSpecStatus(rev: Revision | null, status: SpecStatus | null, a
     },
     [boxItem, status, stepState, unplannedNodes, aroundNodes],
   );
-  return { shownSource, nodeItems, litNodes, boxStyles, statusLegend, infoFor: status ? infoFor : undefined };
+  // Whether any box names an item or a task at all; without that, nothing on the diagram can light up.
+  const linked = nodeItems.size + nodeSteps.size > 0;
+  return { shownSource, nodeItems, linked, litNodes, darkTasks, boxStyles, statusLegend, infoFor: status ? infoFor : undefined };
 }
 
 // Box colours from the spec status: hue is the kind of change, fill and border are progress.
@@ -275,23 +280,39 @@ function StaleNotice({ status }: { status: SpecStatus }) {
   );
 }
 
-/** Notices above the diagram, and one chip per task that lights up what the task delivers. */
-export function TaskChips({ status, lit, onLight }: { status: SpecStatus; lit: Lit | null; onLight: (l: Lit | null) => void }) {
+/** Notices above the diagram, and one chip per task that lights up what the task delivers. `linked`: some box
+ *  names an item or a task; `dark`: tasks no box of this diagram shows. */
+export function TaskChips({ status, lit, onLight, linked, dark }: { status: SpecStatus; lit: Lit | null; onLight: (l: Lit | null) => void; linked: boolean; dark: number[] }) {
+  const head = `Status of ${status.spec} at commit ${status.commit}, ${ago(status.generated)}; tests ${status.tests}.`;
+  if (!linked)
+    return (
+      <div className="task-chips">
+        <ModelNotice status={status} />
+        <StaleNotice status={status} />
+        <span className="task-chips-label">
+          {head} No box on this diagram names an item or a task (a <code>%% item</code> or <code>%% step</code> line), so it can't show what a task delivers, and its colours are the diagram's own, not the spec's status.
+        </span>
+      </div>
+    );
   return (
     <div className="task-chips">
       <ModelNotice status={status} />
       <StaleNotice status={status} />
-      <span className="task-chips-label">
-        Status of {status.spec} at commit {status.commit}, {ago(status.generated)}; tests {status.tests}. Show what a task delivers:
-      </span>
+      <span className="task-chips-label">{head} Show what a task delivers:</span>
       {status.tasks.map((t) => {
         const on = lit?.kind === "task" && lit.key === String(t.n);
+        const none = dark.includes(t.n);
         return (
-          <button key={t.n} className={`chip-task${on ? " is-on" : ""}${t.done ? " is-done" : ""}`} onClick={() => onLight(on ? null : { kind: "task", key: String(t.n) })} title={t.title}>
+          <button key={t.n} className={`chip-task${on ? " is-on" : ""}${t.done ? " is-done" : ""}${none ? " is-dark" : ""}`} onClick={() => onLight(on ? null : { kind: "task", key: String(t.n) })} title={none ? `${t.title} (no box on this diagram shows it)` : t.title}>
             Task {t.n} {t.done ? "done" : "open"}
           </button>
         );
       })}
+      {dark.length > 0 && (
+        <p className="stale-notice">
+          No box on this diagram shows {dark.length === 1 ? `task ${dark[0]}` : `tasks ${dark.slice(0, -1).join(", ")} and ${dark.at(-1)}`}, so it misses part of the change: a box for an item the task changes needs a <code>%% item</code> line, a step it delivers a <code>%% step</code> line.
+        </p>
+      )}
     </div>
   );
 }

@@ -114,7 +114,7 @@ export function App() {
   // Editing the latest keeps one draft even as new revisions arrive (the editor flags the conflict).
   const draftKey = `${d?.id}:${viewN === null ? "latest" : `r${viewN}`}`;
   const focusNode = d?.feedback.find((f) => f.id === focusFid)?.nodeId ?? null;
-  const { shownSource, nodeItems, litNodes, boxStyles, statusLegend, infoFor } = useSpecStatus(rev, status, around, lit);
+  const { shownSource, nodeItems, linked, litNodes, darkTasks, boxStyles, statusLegend, infoFor } = useSpecStatus(rev, status, around, lit);
 
   const step = useCallback(
     (dir: -1 | 1) => {
@@ -245,7 +245,7 @@ export function App() {
                 baseSource={highlight && prev ? prev.source : null}
                 feedback={d.feedback}
                 focusNode={focusNode}
-                lit={litNodes}
+                lit={litNodes?.size ? litNodes : null}
                 boxStyles={boxStyles}
                 infoFor={infoFor}
                 onFocusPin={(fid) => (setSide("feedback"), setPanelOpen(true), setFocusFid((f) => (f === fid ? null : fid)))}
@@ -253,7 +253,7 @@ export function App() {
                 onSvg={onSvg}
                 head={(c) => (
                   <FigureHead title={d.title} rev={rev} prev={prev} changes={c} highlight={highlight} onToggle={toggleHighlight} note={rev.note} statusLegend={statusLegend}>
-                    {status && <TaskChips status={status} lit={lit} onLight={setLit} />}
+                    {status && <TaskChips status={status} lit={lit} onLight={setLit} linked={linked} dark={darkTasks} />}
                     {!!status?.neighbours?.shown.length && !!nodeItems.size && (
                       <label className="switch switch-row">
                         <input type="checkbox" checked={around} onChange={() => setAround((a) => (localStorage.setItem("flow.around", a ? "off" : "on"), !a))} />
