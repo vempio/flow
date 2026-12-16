@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { inventoryOf, labelOf, markChanges, nodeIdOf, renderSvg, splitLabels, tagSequence } from "./render";
+import { inventoryOf, labelOf, legibleLabels, markChanges, nodeIdOf, renderSvg, splitLabels, tagSequence } from "./render";
 import type { Feedback } from "./types";
 import { Icon } from "./icons";
 
@@ -83,6 +83,7 @@ export function Canvas({ fitKey, source, baseSource, head, feedback, focusNode, 
     const vb = el.viewBox.baseVal;
     Object.assign(el.style, { width: `${vb.width}px`, height: `${vb.height}px`, maxWidth: "none" });
     splitLabels(h);
+    legibleLabels(h);
     tagSequence(h);
     h.classList.toggle("is-preview", !interactive);
     if (interactive) h.querySelectorAll("g.node").forEach((g) => {
@@ -112,7 +113,7 @@ export function Canvas({ fitKey, source, baseSource, head, feedback, focusNode, 
     }
     let live = true;
     inventoryOf(baseSource).then(
-      (inv) => live && setChanges(markChanges(h, inv)),
+      (inv) => live && (setChanges(markChanges(h, inv)), legibleLabels(h)),
       () => live && (markChanges(h, null), setChanges(null)),
     );
     return () => void (live = false);
@@ -139,6 +140,7 @@ export function Canvas({ fitKey, source, baseSource, head, feedback, focusNode, 
         el.style.strokeDasharray = st.dash ?? "none";
       });
     });
+    legibleLabels(h);
   }, [boxStyles, svg]);
 
   useEffect(() => {

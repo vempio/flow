@@ -1,4 +1,5 @@
 import mermaid from "mermaid";
+import { legibleText } from "./contrast";
 
 const C = {
   bg: "#0B0B0C",
@@ -120,6 +121,25 @@ export function splitLabels(root: ParentNode) {
     sub.className = "sub";
     while (br.nextSibling) sub.appendChild(br.nextSibling);
     br.replaceWith(sub);
+  });
+}
+
+/**
+ * Keeps box labels readable whatever fill a diagram gives its boxes: where the label's colour does not stand
+ * out from the fill, it becomes light or dark, whichever reads better. Must run with the SVG in the document,
+ * since a classDef's fill and colour arrive through the SVG's style sheet. Sets inline styles, so an exported
+ * SVG keeps them.
+ */
+export function legibleLabels(root: ParentNode) {
+  root.querySelectorAll(".node").forEach((g) => {
+    const shape = g.querySelector<SVGElement>(":scope > rect, :scope > polygon, :scope > path, :scope > circle, :scope > ellipse, :scope > g > path");
+    if (!shape) return;
+    const fill = getComputedStyle(shape).fill;
+    g.querySelectorAll<HTMLElement>(".nodeLabel, .nodeLabel .sub, .nodeLabel p").forEach((el) => {
+      const colour = legibleText(fill, getComputedStyle(el).color, C.text, C.bg);
+      // Mermaid writes a classDef's colour with !important, so only an important inline style overrides it.
+      if (colour) el.style.setProperty("color", colour, "important");
+    });
   });
 }
 

@@ -14,7 +14,7 @@ Flow's viewer is a dark technical document: the diagram is a quiet figure, and t
 | `--coral` | #FF7A59 (bg #2A1610) | **only** human feedback: pins, counts, composer |
 | `--green` / `--red` / `--amber` | #45B883 / #F0645A / #E5A443 | resolved & additions / deletions & danger / render errors, disconnected |
 
-Diagram nodes: fill #141416, stroke #34343A 1px, radius 10. Edges #5C5C64 1px. New nodes: blue stroke 1.5px on #111A33. Relabelled: dashed blue. Focused by feedback: coral, everything else dims to 28%.
+Diagram nodes: fill #141416, stroke #34343A 1px, radius 10. Edges #5C5C64 1px. New nodes: blue stroke 1.5px on #111A33. Relabelled: dashed blue. Focused by feedback: coral, everything else dims to 28%. A box a diagram fills itself gets light or dark label text, whichever stands out from its fill (4.5:1).
 
 ## Type
 - Geist Variable: UI and diagram labels. 13.5px body, 15px titles, 12–12.5px meta. Node title 600, subtitle 400 12px muted.
