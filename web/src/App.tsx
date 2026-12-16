@@ -5,6 +5,7 @@ import { Canvas, type Changes } from "./Canvas";
 import { Editor } from "./Editor";
 import { Icon } from "./icons";
 import { exportSvg, svgToPng } from "./render";
+import { subscribeEvents } from "./events";
 import { CriteriaPanel, TaskChips, useSpecStatus, type Lit } from "./SpecStatus";
 import type { Diagram, DiagramSummary, Feedback, LegendItem, Revision, SpecStatus } from "./types";
 
@@ -95,17 +96,17 @@ export function App() {
   }, [id, loadDiagram]);
 
   useEffect(() => {
-    const es = new EventSource("/api/events");
-    es.onopen = () => setConn("live");
-    es.onerror = () => setConn("down");
-    es.onmessage = (e) => {
-      const msg = JSON.parse(e.data);
-      if (msg.type === "status" && msg.id === idRef.current) return void api.status(msg.id).then(setStatus);
-      if (msg.type !== "changed") return;
-      loadList();
-      if (msg.id === idRef.current) loadDiagram(msg.id, true);
-    };
-    return () => es.close();
+    return subscribeEvents({
+      onOpen: () => setConn("live"),
+      onError: () => setConn("down"),
+      onMessage: (data) => {
+        const msg = JSON.parse(data);
+        if (msg.type === "status" && msg.id === idRef.current) return void api.status(msg.id).then(setStatus);
+        if (msg.type !== "changed") return;
+        loadList();
+        if (msg.id === idRef.current) loadDiagram(msg.id, true);
+      },
+    });
   }, [loadList, loadDiagram]);
 
   const latest = d?.revisions.at(-1) ?? null;
